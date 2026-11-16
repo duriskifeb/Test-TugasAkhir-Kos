@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { Users, Home, CheckCircle2, Clock } from "lucide-react";
+import { Users, Home, Ban, CheckCircle2, Clock } from "lucide-react";
 import Link from "next/link";
 
 export default async function AdminDashboardOverview() {
@@ -40,15 +40,50 @@ export default async function AdminDashboardOverview() {
     .order("created_at", { ascending: false })
     .limit(5);
 
-  // Growth Analytics (Dummy data based on total tenants)
-  const growthData = [
-    { month: "Apr", value: Math.floor((totalTenants || 0) * 0.1) },
-    { month: "Mei", value: Math.floor((totalTenants || 0) * 0.2) },
-    { month: "Jun", value: Math.floor((totalTenants || 0) * 0.4) },
-    { month: "Jul", value: Math.floor((totalTenants || 0) * 0.6) },
-    { month: "Ags", value: Math.floor((totalTenants || 0) * 0.8) },
-    { month: "Sep", value: totalTenants || 0 },
-  ];
+  const now = new Date();
+  const currentMonthStart = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
+  );
+  const growthMonths = Array.from({ length: 6 }, (_, index) => {
+    const date = new Date(currentMonthStart);
+    date.setUTCMonth(date.getUTCMonth() - (5 - index));
+    return {
+      date,
+      key: `${date.getUTCFullYear()}-${date.getUTCMonth()}`,
+      month: date.toLocaleDateString("id-ID", {
+        month: "short",
+        timeZone: "UTC",
+      }),
+    };
+  });
+  const growthStart = growthMonths[0].date;
+  const nextMonthStart = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+  );
+  const { data: tenantRegistrations, error: growthError } = await supabase
+    .from("tenants")
+    .select("created_at")
+    .gte("created_at", growthStart.toISOString())
+    .lt("created_at", nextMonthStart.toISOString());
+
+  if (growthError) {
+    console.error("Failed to load tenant growth analytics:", growthError);
+    throw new Error("Gagal memuat analitik pertumbuhan kos terdaftar.");
+  }
+
+  const registrationsByMonth = new Map(
+    growthMonths.map(({ key }) => [key, 0]),
+  );
+  for (const registration of tenantRegistrations) {
+    const createdAt = new Date(registration.created_at);
+    const key = `${createdAt.getUTCFullYear()}-${createdAt.getUTCMonth()}`;
+    registrationsByMonth.set(key, (registrationsByMonth.get(key) ?? 0) + 1);
+  }
+  const growthData = growthMonths.map(({ key, month }) => ({
+    month,
+    value: registrationsByMonth.get(key) ?? 0,
+  }));
+  const maxGrowth = Math.max(...growthData.map(({ value }) => value), 1);
 
   const stats = [
     {
@@ -124,22 +159,23 @@ export default async function AdminDashboardOverview() {
               {growthData.map((item, index) => (
                 <div
                   key={index}
-                  className="flex flex-col items-center w-full gap-2"
+                  className="h-full flex flex-col items-center w-full"
                 >
-                  <div className="w-full bg-gray-100 rounded-t-sm flex items-end justify-center relative group">
+                  <div className="flex-1 w-full flex items-end justify-center relative group">
                     <div
                       className="w-full bg-primary rounded-t-sm transition-all duration-500 hover:bg-primary-hover"
+                      title={`${item.value} kos terdaftar`}
                       style={{
-                        height: `${Math.max(item.value > 0 ? (item.value / growthData[growthData.length - 1].value) * 100 : 5, 5)}%`,
-                        minHeight: "20px",
+                        height: `${Math.max((item.value / maxGrowth) * 100, item.value > 0 ? 8 : 2)}%`,
+                        minHeight: item.value > 0 ? "20px" : "4px",
                       }}
                     >
-                      <span className="absolute -top-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 bg-primary text-white text-xs py-1 px-2 rounded transition-opacity shadow-lg">
+                      <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap opacity-0 group-hover:opacity-100 bg-primary text-white text-xs py-1 px-2 rounded transition-opacity shadow-lg">
                         {item.value} Kos
                       </span>
                     </div>
                   </div>
-                  <span className="text-xs font-medium text-gray-500">
+                  <span className="h-6 flex items-end text-xs font-medium text-gray-500">
                     {item.month}
                   </span>
                 </div>
@@ -165,7 +201,7 @@ export default async function AdminDashboardOverview() {
             <div className="p-0">
               {latestTenants && latestTenants.length > 0 ? (
                 <ul className="divide-y divide-gray-100">
-                  {latestTenants.map((tenant: any) => (
+                  {latestTenants.map((tenant) => (
                     <li
                       key={tenant.id}
                       className="px-6 py-4 flex items-center justify-between hover:bg-gray-50 transition-colors"
@@ -188,6 +224,15 @@ export default async function AdminDashboardOverview() {
                         {tenant.status === "VERIFIED" ? (
                           <span className="inline-flex items-center px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-green-50 text-green-700">
                             Verified
+                          </span>
+                        ) : tenant.status === "NEEDS_REVISION" ? (
+                          <span className="inline-flex items-center px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-orange-50 text-orange-800">
+                            Perlu Perbaikan
+                          </span>
+                        ) : tenant.status === "REVOKED" ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-red-50 text-red-700">
+                            <Ban className="size-3" />
+                            Akses Dicabut
                           </span>
                         ) : (
                           <span className="inline-flex items-center px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700">

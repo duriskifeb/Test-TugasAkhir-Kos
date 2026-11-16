@@ -420,6 +420,8 @@ export type Database = {
           owner_id: string
           plan: string
           status: string | null
+          revision_note: string | null
+          revision_fields: string[]
           subdomain: string | null
           theme: Json
         }
@@ -439,6 +441,8 @@ export type Database = {
           owner_id: string
           plan?: string
           status?: string | null
+          revision_note?: string | null
+          revision_fields?: string[]
           subdomain?: string | null
           theme?: Json
         }
@@ -458,6 +462,8 @@ export type Database = {
           owner_id?: string
           plan?: string
           status?: string | null
+          revision_note?: string | null
+          revision_fields?: string[]
           subdomain?: string | null
           theme?: Json
         }
@@ -481,6 +487,7 @@ export type Database = {
       is_staff_invited: { Args: { p_email: string }; Returns: boolean }
       activate_staff_invitation: { Args: never; Returns: boolean }
       setup_boarding_house: { Args: { p_data: Json }; Returns: string }
+      resubmit_tenant_revision: { Args: { p_tenant_id: string; p_data: Json }; Returns: undefined }
     }
     Enums: {
       room_status: "available" | "occupied" | "maintenance"

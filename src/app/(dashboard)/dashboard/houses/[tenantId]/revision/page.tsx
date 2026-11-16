@@ -1,0 +1,100 @@
+import { notFound, redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { defaultRules, parseFacilities, parseRules, type TenantType } from "@/lib/kos-options";
+import { initialForm, type WizardForm } from "@/components/dashboard/onboarding/types";
+import { TenantRevisionWizard } from "./TenantRevisionWizard";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DEFAULT_REVISION_FIELDS = ["data_kos", "dokumen_sku", "kamar", "foto_fasilitas", "peraturan_deskripsi"];
+
+function storedImages(content: unknown): string[] {
+  if (!content || typeof content !== "object" || !("images" in content) || !Array.isArray(content.images)) return [];
+  return content.images
+    .map((image) => (image && typeof image === "object" && "url" in image ? image.url : null))
+    .filter((url): url is string => typeof url === "string" && /^https?:\/\//.test(url))
+    .slice(0, 6);
+}
+
+export default async function TenantRevisionPage({ params }: { params: Promise<{ tenantId: string }> }) {
+  const { tenantId } = await params;
+  if (!UUID.test(tenantId)) notFound();
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const { data: tenant, error: tenantError } = await supabase
+    .from("tenants")
+    .select("id, owner_id, name, subdomain, address, sku_document_path, landmark, latitude, longitude, description, facilities, rules, status, revision_note, revision_fields")
+    .eq("id", tenantId)
+    .eq("owner_id", user.id)
+    .maybeSingle();
+  if (tenantError) {
+    console.error("Gagal memuat data kos untuk revisi:", tenantError);
+    throw new Error("Data kos gagal dimuat. Silakan coba kembali.");
+  }
+  if (!tenant) notFound();
+  if (tenant.status !== "NEEDS_REVISION") redirect("/dashboard/houses");
+
+  const [{ data: rooms, error: roomsError }, { data: gallery, error: galleryError }] = await Promise.all([
+    supabase
+      .from("rooms")
+      .select("name, price, room_type, tenant_type, size_length, size_width, created_at")
+      .eq("boarding_house_id", tenantId)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: true }),
+    supabase.from("page_sections").select("content").eq("tenant_id", tenantId).eq("section_type", "gallery").maybeSingle(),
+  ]);
+  if (roomsError || galleryError) {
+    console.error("Gagal memuat kamar atau foto kos untuk revisi:", roomsError ?? galleryError);
+    throw new Error("Data kamar atau foto kos gagal dimuat. Silakan coba kembali.");
+  }
+
+  let skuDocumentUrl: string | null = null;
+  if (tenant.sku_document_path) {
+    const { data, error } = await supabase.storage
+      .from("tenant-documents")
+      .createSignedUrl(tenant.sku_document_path, 3600);
+    if (error) console.error("Gagal membuat tautan bukti SKU untuk revisi:", error);
+    else skuDocumentUrl = data.signedUrl;
+  }
+
+  const address = tenant.address ?? "";
+  const splitAt = address.lastIndexOf(",");
+  const firstRoom = rooms?.[0];
+  const existingPhotos = storedImages(gallery?.content);
+  const form: WizardForm = {
+    ...initialForm,
+    name: tenant.name,
+    subdomain: tenant.subdomain ?? "",
+    subdomainTouched: true,
+    existingSkuDocumentPath: tenant.sku_document_path,
+    existingSkuDocumentUrl: skuDocumentUrl,
+    street: splitAt >= 0 ? address.slice(0, splitAt).trim() : address,
+    region: splitAt >= 0 ? address.slice(splitAt + 1).trim() : "",
+    landmark: tenant.landmark ?? "",
+    latitude: tenant.latitude,
+    longitude: tenant.longitude,
+    roomType: firstRoom?.room_type ?? "",
+    tenantType: (firstRoom?.tenant_type as TenantType | null) ?? null,
+    sizeLength: Number(firstRoom?.size_length ?? 3),
+    sizeWidth: Number(firstRoom?.size_width ?? 3),
+    count: rooms?.length ?? 1,
+    price: firstRoom ? String(Math.round(Number(firstRoom.price))) : "",
+    existingPhotos,
+    facilities: parseFacilities(tenant.facilities),
+    rules: parseRules(tenant.rules) ?? defaultRules,
+    description: tenant.description ?? "",
+    agree: true,
+  };
+  const revisionFields = tenant.revision_fields?.length ? tenant.revision_fields : DEFAULT_REVISION_FIELDS;
+
+  return (
+    <TenantRevisionWizard
+      tenantId={tenant.id}
+      initialForm={form}
+      note={tenant.revision_note ?? "Harap lengkapi data kos Anda sesuai ketentuan."}
+      revisionFields={revisionFields}
+    />
+  );
+}

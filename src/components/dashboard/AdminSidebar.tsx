@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { LayoutDashboard, ShieldCheck, Users } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
+import { useHydratedPathname } from "@/hooks/useHydratedPathname";
 
 const navItems = [
   { name: "Overview", href: "/admin/dashboard", icon: LayoutDashboard },
@@ -12,7 +12,7 @@ const navItems = [
 ];
 
 export function AdminSidebar() {
-  const pathname = usePathname();
+  const pathname = useHydratedPathname();
 
   return (
     <>

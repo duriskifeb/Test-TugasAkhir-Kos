@@ -1,6 +1,13 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import type { KosPayload } from "@/lib/kos-options";
+import type { Json } from "@/types/database.types";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SKU_DOCUMENT_FILENAME =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpg|png)$/i;
 
 export type TenantSummary = {
   id: string;
@@ -9,26 +16,31 @@ export type TenantSummary = {
   address: string | null;
   status: string;
   created_at: string;
+  revision_note: string | null;
+  revision_fields: string[];
 };
 
-export async function getOwnerTenants(): Promise<TenantSummary[]> {
+export async function getOwnerTenants(): Promise<{ tenants: TenantSummary[]; error: string | null }> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
-  if (!user) return [];
+  if (!user) return { tenants: [], error: null };
 
   const { data: tenants, error } = await supabase
     .from("tenants")
-    .select("id, name, subdomain, address, status, created_at")
+    .select("id, name, subdomain, address, status, created_at, revision_note, revision_fields")
     .eq("owner_id", user.id)
     .order("created_at", { ascending: true });
 
   if (error) {
     console.error("Error fetching tenants:", error);
-    return [];
+    return {
+      tenants: [],
+      error: "Daftar kos gagal dimuat. Pastikan migrasi database terbaru sudah diterapkan, lalu muat ulang halaman.",
+    };
   }
 
-  return (tenants as TenantSummary[]) || [];
+  return { tenants: (tenants as TenantSummary[]) || [], error: null };
 }
 
 export async function checkVerificationStatus() {
@@ -50,6 +62,132 @@ export async function checkVerificationStatus() {
   return { hasUnverified, hasVerified };
 }
 
+export async function resubmitTenantRevision(
+  tenantId: string,
+  payload: KosPayload,
+): Promise<{ success: true } | { success: false; error: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return { success: false, error: "Sesi Anda berakhir. Silakan masuk kembali." };
+  if (!UUID.test(tenantId)) {
+    return { success: false, error: "Data kos tidak valid." };
+  }
+  if (!payload || typeof payload !== "object") {
+    return { success: false, error: "Data revisi tidak valid." };
+  }
+  if (!Array.isArray(payload.photos) || payload.photos.length > 6 ||
+      payload.photos.some((photo) => typeof photo !== "string")) {
+    return { success: false, error: "Daftar foto tidak valid. Maksimal 6 foto dapat dikirim." };
+  }
+  const skuDocumentPath = payload.sku_document_path;
+  if (typeof skuDocumentPath !== "string" || skuDocumentPath.length > 255) {
+    return { success: false, error: "Bukti SKU tidak valid. Silakan unggah ulang dokumen." };
+  }
+  const [documentOwnerId, folder, filename, ...extraPathParts] = skuDocumentPath.split("/");
+  if (
+    documentOwnerId !== user.id ||
+    folder !== "onboarding" ||
+    extraPathParts.length > 0 ||
+    !SKU_DOCUMENT_FILENAME.test(filename ?? "")
+  ) {
+    return { success: false, error: "Bukti SKU tidak valid. Silakan unggah ulang dokumen." };
+  }
+
+  const { data: uploadedFiles, error: fileError } = await supabase.storage
+    .from("tenant-documents")
+    .list(`${user.id}/onboarding`, { search: filename, limit: 100 });
+  if (fileError) {
+    console.error("Failed to verify uploaded tenant SKU document:", fileError);
+    return { success: false, error: "Bukti SKU tidak dapat diverifikasi. Silakan unggah ulang." };
+  }
+  if (!uploadedFiles?.some((uploadedFile) => uploadedFile.name === filename)) {
+    return { success: false, error: "Bukti SKU belum berhasil diunggah. Silakan unggah ulang." };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+
+  if (profileError || profile?.role !== "owner") {
+    if (profileError) console.error("Failed to verify tenant document resubmission owner:", profileError);
+    return { success: false, error: "Hanya pemilik kos yang dapat mengirim ulang dokumen." };
+  }
+
+  const { data: tenant, error: tenantError } = await supabase
+    .from("tenants")
+    .select("id, owner_id, status, sku_document_path")
+    .eq("id", tenantId)
+    .eq("owner_id", user.id)
+    .single();
+
+  if (tenantError || !tenant) {
+    if (tenantError) console.error("Failed to load tenant for document resubmission:", tenantError);
+    return { success: false, error: "Data kos tidak ditemukan atau bukan milik akun Anda." };
+  }
+  if (tenant.status !== "NEEDS_REVISION") {
+    return { success: false, error: "Dokumen kos ini tidak sedang menunggu perbaikan." };
+  }
+
+  const { data: gallery, error: galleryError } = await supabase
+    .from("page_sections")
+    .select("content")
+    .eq("tenant_id", tenantId)
+    .eq("section_type", "gallery")
+    .maybeSingle();
+  if (galleryError) {
+    console.error("Failed to load current tenant photos before revision:", galleryError);
+    return { success: false, error: "Data foto kos gagal dimuat. Silakan coba kembali." };
+  }
+
+  const { error: updateError } = await supabase.rpc("resubmit_tenant_revision", {
+    p_tenant_id: tenantId,
+    p_data: payload as unknown as Json,
+  });
+  if (updateError) {
+    console.error("Failed to resubmit tenant revision:", updateError);
+    if (["22023", "23505", "28000", "42501"].includes(updateError.code)) {
+      return { success: false, error: updateError.message };
+    }
+    if (updateError.code === "PGRST202") {
+      return { success: false, error: "Fitur revisi belum siap. Jalankan migrasi database terbaru." };
+    }
+    return { success: false, error: "Data revisi gagal dikirim. Silakan coba kembali." };
+  }
+
+  if (tenant.sku_document_path && tenant.sku_document_path !== skuDocumentPath) {
+    const { error: removeError } = await supabase.storage
+      .from("tenant-documents")
+      .remove([tenant.sku_document_path]);
+    if (removeError) {
+      console.error("Failed to remove replaced tenant SKU document:", removeError);
+    }
+  }
+
+  const oldPhotoUrls = ((gallery?.content as { images?: { url?: unknown }[] } | null)?.images ?? [])
+    .map((image) => image?.url)
+    .filter((url): url is string => typeof url === "string");
+  const newPhotoUrls = new Set(payload.photos);
+  const publicStoragePrefix = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/tenant-assets/${user.id}/`;
+  const removedPhotoPaths = oldPhotoUrls
+    .filter((url) => !newPhotoUrls.has(url) && url.startsWith(publicStoragePrefix))
+    .map((url) => url.slice(publicStoragePrefix.length))
+    .filter((path) => /^onboarding\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(path));
+  if (removedPhotoPaths.length) {
+    const { error: removePhotosError } = await supabase.storage.from("tenant-assets").remove(removedPhotoPaths);
+    if (removePhotosError) console.error("Failed to remove replaced tenant photos:", removePhotosError);
+  }
+
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/houses");
+  revalidatePath("/admin/verifikasi");
+  return { success: true };
+}
+
 export async function submitBoardingHouse(formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -64,7 +202,7 @@ export async function submitBoardingHouse(formData: FormData) {
   const branchAddress = formData.get("branchAddress") as string;
 
   // 1. Insert Kos Utama dengan status 'UNVERIFIED'
-  const { data: tenant, error: tenantError } = await supabase
+  const { error: tenantError } = await supabase
     .from("tenants")
     .insert({
       owner_id: user.id,
@@ -132,7 +270,10 @@ export async function createCabangBaru(name: string, subdomain: string) {
     }
 
     return { success: true, data };
-  } catch (err: any) {
-    return { success: false, error: err.message || "Terjadi kesalahan" };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Terjadi kesalahan",
+    };
   }
 }

@@ -86,6 +86,8 @@ export function DashboardClient({
 
   // Jika Sudah Punya Kos
   const isUnverified = boardingHouse.status === "UNVERIFIED";
+  const isRevoked = boardingHouse.status === "REVOKED";
+  const needsRevision = boardingHouse.status === "NEEDS_REVISION";
 
   const formatRupiah = (amount: number) =>
     new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(amount);
@@ -99,15 +101,35 @@ export function DashboardClient({
 
   return (
     <div className="mx-auto max-w-7xl p-5 sm:p-8">
-      {/* Banner UNVERIFIED */}
-      {isUnverified && (
-        <div className="mb-8 flex items-start gap-4 rounded-xl border border-amber-300 bg-amber-50 p-4">
-          <AlertTriangle className="mt-0.5 size-6 shrink-0 text-amber-700" />
+      {(isUnverified || isRevoked || needsRevision) && (
+        <div className={`mb-8 flex items-start gap-4 rounded-xl border p-4 ${
+          isRevoked
+            ? "border-red-300 bg-red-50"
+            : needsRevision
+              ? "border-orange-300 bg-orange-50"
+              : "border-amber-300 bg-amber-50"
+        }`}>
+          <AlertTriangle className={`mt-0.5 size-6 shrink-0 ${
+            isRevoked ? "text-red-700" : needsRevision ? "text-orange-700" : "text-amber-700"
+          }`} />
           <div className="flex-1">
-            <h3 className="text-sm font-bold text-amber-900">Menunggu Verifikasi Admin</h3>
-            <p className="mt-1 text-sm text-amber-900">
-              Kos Anda telah berhasil didaftarkan namun saat ini belum ditinjau oleh Admin. Anda tetap bisa mengatur
-              kamar dan fasilitas, namun fitur publikasi website sementara ditahan hingga proses verifikasi selesai.
+            <h3 className={`text-sm font-bold ${
+              isRevoked ? "text-red-900" : needsRevision ? "text-orange-900" : "text-amber-900"
+            }`}>
+              {isRevoked
+                ? "Akses Kos Dicabut"
+                : needsRevision
+                  ? "Dokumen Perlu Dilengkapi"
+                  : "Menunggu Verifikasi Admin"}
+            </h3>
+            <p className={`mt-1 text-sm ${
+              isRevoked ? "text-red-900" : needsRevision ? "text-orange-900" : "text-amber-900"
+            }`}>
+              {isRevoked
+                ? "Akses dashboard dan website kos ini dicabut oleh Admin. Silakan hubungi Admin untuk informasi lebih lanjut."
+                : needsRevision
+                  ? "Harap lengkapi dokumen Anda sesuai ketentuan!"
+                : "Kos Anda telah berhasil didaftarkan namun saat ini belum ditinjau oleh Admin. Anda tetap bisa mengatur kamar dan fasilitas, namun fitur publikasi website sementara ditahan hingga proses verifikasi selesai."}
             </p>
           </div>
         </div>

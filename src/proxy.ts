@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 
 /**
@@ -11,8 +11,11 @@ import { updateSession } from "@/lib/supabase/middleware";
  * 3. Redirect user yang sudah login dari /login ke /dashboard
  */
 export async function proxy(request: NextRequest) {
-  const { supabaseResponse, user } = await updateSession(request);
   const { pathname } = request.nextUrl;
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-pathname", pathname);
+  const pathAwareRequest = new NextRequest(request, { headers: requestHeaders });
+  const { supabaseResponse, user } = await updateSession(pathAwareRequest);
 
   // Proteksi semua route di bawah /dashboard
   if (pathname.startsWith("/dashboard") && !user) {

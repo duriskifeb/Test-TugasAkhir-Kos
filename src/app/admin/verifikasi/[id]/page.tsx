@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Clock, ExternalLink, MapPin } from "lucide-react";
+import { ArrowLeft, Ban, CheckCircle2, Clock, ExternalLink, MapPin } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import {
   facilityGroups,
@@ -13,6 +13,7 @@ import {
   type TenantType,
 } from "@/lib/kos-options";
 import { setTenantStatus } from "../actions";
+import { ReturnForRevisionButton } from "../ReturnForRevisionButton";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -79,6 +80,8 @@ export default async function AdminVerifikasiDetailPage({ params }: { params: Pr
 
   const owner = Array.isArray(tenant.profiles) ? tenant.profiles[0] : tenant.profiles;
   const verified = tenant.status === "VERIFIED";
+  const revoked = tenant.status === "REVOKED";
+  const needsRevision = tenant.status === "NEEDS_REVISION";
   const roomList = rooms ?? [];
   const facilities = parseFacilities(tenant.facilities);
   const facilityList = facilityGroups.map((g) => ({ title: g.title, items: facilities[g.id] ?? [] })).filter((g) => g.items.length > 0);
@@ -107,6 +110,16 @@ export default async function AdminVerifikasiDetailPage({ params }: { params: Pr
                 <CheckCircle2 className="size-3.5" />
                 Terverifikasi
               </span>
+            ) : revoked ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700">
+                <Ban className="size-3.5" />
+                Akses Dicabut
+              </span>
+            ) : needsRevision ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-medium text-orange-800">
+                <Clock className="size-3.5" />
+                Perlu Perbaikan
+              </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
                 <Clock className="size-3.5" />
@@ -118,18 +131,29 @@ export default async function AdminVerifikasiDetailPage({ params }: { params: Pr
             Didaftarkan {new Date(tenant.created_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })} · /kos/{tenant.subdomain}
           </p>
         </div>
-        <form action={setTenantStatus}>
-          <input type="hidden" name="id" value={tenant.id} />
-          <input type="hidden" name="to" value={verified ? "UNVERIFIED" : "VERIFIED"} />
-          <button
-            type="submit"
-            className={`inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-semibold ${
-              verified ? "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50" : "bg-primary text-white hover:bg-primary-hover"
-            }`}
-          >
-            {verified ? "Cabut Akses" : "Verifikasi Kos Ini"}
-          </button>
-        </form>
+        <div className="flex flex-wrap gap-2">
+          {needsRevision ? (
+            <span className="inline-flex items-center rounded-lg border border-orange-200 bg-orange-50 px-4 py-2.5 text-sm font-semibold text-orange-800">
+              Menunggu perbaikan dari pemilik
+            </span>
+          ) : (
+            <form action={setTenantStatus}>
+              <input type="hidden" name="id" value={tenant.id} />
+              <input type="hidden" name="to" value={verified ? "REVOKED" : "VERIFIED"} />
+              <button
+                type="submit"
+                className={`inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-semibold ${
+                  verified ? "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50" : "bg-primary text-white hover:bg-primary-hover"
+                }`}
+              >
+                {verified ? "Cabut Akses" : "Verifikasi Kos Ini"}
+              </button>
+            </form>
+          )}
+          {tenant.status === "UNVERIFIED" && (
+            <ReturnForRevisionButton tenantId={tenant.id} tenantName={tenant.name} />
+          )}
+        </div>
       </header>
 
       <Card title="Pemilik">
@@ -139,6 +163,19 @@ export default async function AdminVerifikasiDetailPage({ params }: { params: Pr
           <Row label="Telepon">{owner?.phone || "-"}</Row>
         </dl>
       </Card>
+
+      {needsRevision && (
+        <Card title="Instruksi Revisi">
+          <p className="whitespace-pre-wrap text-sm text-gray-800">
+            {tenant.revision_note || "Pemilik diminta melengkapi data kos."}
+          </p>
+          {!!tenant.revision_fields?.length && (
+            <ul className="mt-3 list-inside list-disc text-sm text-gray-700">
+              {tenant.revision_fields.map((field: string) => <li key={field}>{field}</li>)}
+            </ul>
+          )}
+        </Card>
+      )}
 
       <Card title="Lokasi">
         <dl className="divide-y divide-gray-100">

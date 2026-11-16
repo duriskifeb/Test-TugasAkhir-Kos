@@ -132,6 +132,16 @@ export function Topbar({
                             Menunggu
                           </span>
                         )}
+                        {tenant.status === "REVOKED" && (
+                          <span className="ml-2 rounded-full bg-red-100 px-1.5 py-0.5 text-[11px] font-medium text-red-800">
+                            Akses Dicabut
+                          </span>
+                        )}
+                        {tenant.status === "NEEDS_REVISION" && (
+                          <span className="ml-2 rounded-full bg-orange-100 px-1.5 py-0.5 text-[11px] font-medium text-orange-800">
+                            Perlu Perbaikan
+                          </span>
+                        )}
                       </div>
                     </button>
                   ))}

@@ -1,6 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { CheckCircle2, ShieldCheck, XCircle } from "lucide-react";
-import { revalidatePath } from "next/cache";
+import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { verifyTenantAction } from "./actions";
 
 export default async function AdminVerificationsPage() {
@@ -19,7 +18,9 @@ export default async function AdminVerificationsPage() {
     .select("*, profiles(full_name)")
     .order("created_at", { ascending: false });
 
-  const unverifiedRequests = kosRequests ? kosRequests.filter((req: any) => req.status === "UNVERIFIED") : [];
+  const unverifiedRequests = kosRequests
+    ? kosRequests.filter((req) => req.status === "UNVERIFIED" || req.status === "NEEDS_REVISION")
+    : [];
 
   return (
     <div className="p-8 max-w-6xl mx-auto">
@@ -44,7 +45,7 @@ export default async function AdminVerificationsPage() {
         )}
         
         {unverifiedRequests && unverifiedRequests.length > 0 ? (
-          unverifiedRequests.map((req: any) => (
+          unverifiedRequests.map((req) => (
             <div key={req.id} className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm">
               <div className="flex justify-between items-start">
                 <div>

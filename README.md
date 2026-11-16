@@ -74,7 +74,7 @@ Salin `.env.example` ke `.env.local`, lalu isi URL dan anon key Supabase, `SUPAB
 
 Di Supabase Dashboard, tambahkan URL aplikasi diikuti `/auth/callback` ke daftar **Authentication → URL Configuration → Redirect URLs**, dan pastikan pengiriman email Auth sudah dikonfigurasi. Tautan undangan akan memverifikasi email, meminta pengelola membuat kata sandi, lalu mengarahkannya ke halaman login.
 
-Setelah pembaruan aplikasi, terapkan migrasi `supabase/migrations/20261106000000_activate_staff_after_invite.sql` ke proyek Supabase. Migrasi ini memberi pengelola akses baca ke undangannya sendiri dan mengaktifkan akses dashboard setelah email diverifikasi.
+Terapkan migrasi Supabase sesuai urutan nama file di `supabase/migrations/`. Migrasi `20261107000000_add_revoked_tenant_status.sql` mendokumentasikan status kos yang aksesnya dicabut, `20261108000000_return_tenant_for_revision.sql` mengizinkan pemilik mengirim ulang data setelah admin meminta perbaikan, dan `20261109000000_add_tenant_revision_details.sql` menambahkan catatan serta checklist revisi admin dan fungsi pembaruan kos tanpa membuat data duplikat.
 
 ## Peta Lokasi Kos
 

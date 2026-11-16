@@ -40,10 +40,27 @@ function Thumb({ file, onRemove }: { file: File; onRemove: () => void }) {
   );
 }
 
+function ExistingPhoto({ url, onRemove }: { url: string; onRemove: () => void }) {
+  return (
+    <div className="relative aspect-[4/3] w-28 overflow-hidden rounded-lg border border-gray-200 bg-gray-100">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt="Foto kos yang tersimpan" className="size-full object-contain" />
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label="Hapus foto kos tersimpan"
+        className="absolute top-1 right-1 grid size-6 place-items-center rounded-full bg-white/90 text-gray-800 shadow-card hover:bg-white"
+      >
+        <X className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
 function PhotoPicker({ form, set }: Pick<StepProps, "form" | "set">) {
   const [message, setMessage] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
-  const total = Object.values(form.photos).reduce((n, list) => n + list.length, 0);
+  const total = form.existingPhotos.length + Object.values(form.photos).reduce((n, list) => n + list.length, 0);
 
   // Setiap foto diperiksa isinya lalu digambar ulang ke JPEG sebelum masuk daftar (lihat src/lib/photo.ts).
   async function add(category: PhotoCategoryId, files: FileList | null) {
@@ -83,6 +100,16 @@ function PhotoPicker({ form, set }: Pick<StepProps, "form" | "set">) {
       <p className="text-xs text-gray-600">
         Foto diperkecil otomatis, dan data tersembunyi di dalam foto (termasuk lokasi GPS) dihapus sebelum diunggah.
       </p>
+      {form.existingPhotos.length > 0 && (
+        <div className="rounded-xl border border-gray-200 p-4">
+          <p className="text-sm font-medium text-gray-800">Foto yang sudah tersimpan</p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            {form.existingPhotos.map((url) => (
+              <ExistingPhoto key={url} url={url} onRemove={() => set({ existingPhotos: form.existingPhotos.filter((photo) => photo !== url) })} />
+            ))}
+          </div>
+        </div>
+      )}
       {photoCategories.map((cat) => {
         const list = form.photos[cat.id];
         const inputId = `ob-photo-${cat.id}`;

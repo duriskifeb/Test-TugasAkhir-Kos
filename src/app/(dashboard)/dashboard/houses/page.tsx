@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Building,
@@ -14,6 +15,7 @@ import {
   ArrowLeft,
   MapPin,
   ChevronRight,
+  AlertTriangle,
 } from "lucide-react";
 import { setupBoardingHouse } from "@/app/(dashboard)/dashboard/actions";
 import { createClient } from "@/lib/supabase/client";
@@ -31,6 +33,14 @@ import {
 } from "@/components/dashboard/onboarding/types";
 import { getOwnerTenants, type TenantSummary } from "./actions";
 
+const revisionFieldLabels: Record<string, string> = {
+  data_kos: "Data kos dan alamat",
+  dokumen_sku: "Bukti SKU",
+  kamar: "Data kamar",
+  foto_fasilitas: "Foto dan fasilitas",
+  peraturan_deskripsi: "Peraturan dan deskripsi",
+};
+
 const LAST_STEP = stepTitles.length - 1;
 
 export default function DaftarKosCabangPage() {
@@ -39,6 +49,7 @@ export default function DaftarKosCabangPage() {
   // State untuk data cabang yang sudah ada
   const [tenants, setTenants] = useState<TenantSummary[]>([]);
   const [loadingTenants, setLoadingTenants] = useState(true);
+  const [tenantLoadError, setTenantLoadError] = useState<string | null>(null);
 
   // State untuk form tambah cabang (In-Page Wizard)
   const [isAddingBranch, setIsAddingBranch] = useState(false);
@@ -57,10 +68,12 @@ export default function DaftarKosCabangPage() {
   useEffect(() => {
     async function fetchTenants() {
       try {
-        const data = await getOwnerTenants();
-        setTenants(data);
+        const result = await getOwnerTenants();
+        setTenants(result.tenants);
+        setTenantLoadError(result.error);
       } catch (err) {
         console.error("Gagal memuat daftar cabang:", err);
+        setTenantLoadError("Daftar kos gagal dimuat. Muat ulang halaman untuk mencoba kembali.");
       } finally {
         setLoadingTenants(false);
       }
@@ -111,13 +124,24 @@ export default function DaftarKosCabangPage() {
     setSavedName(null);
   };
 
+  const refreshTenants = async () => {
+    setLoadingTenants(true);
+    try {
+      const result = await getOwnerTenants();
+      setTenants(result.tenants);
+      setTenantLoadError(result.error);
+    } catch (err) {
+      console.error("Gagal memuat ulang daftar cabang:", err);
+      setSubmitError("Dokumen terkirim, tetapi daftar kos gagal dimuat ulang. Muat ulang halaman.");
+    } finally {
+      setLoadingTenants(false);
+    }
+    router.refresh();
+  };
+
   const handleFinish = async () => {
     handleCancel();
-    setLoadingTenants(true);
-    const data = await getOwnerTenants();
-    setTenants(data);
-    setLoadingTenants(false);
-    router.refresh();
+    await refreshTenants();
   };
 
   const submit = async () => {
@@ -378,7 +402,11 @@ export default function DaftarKosCabangPage() {
       </div>
 
       {/* Konten Cabang Kos */}
-      {loadingTenants ? (
+      {tenantLoadError ? (
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          {tenantLoadError}
+        </p>
+      ) : loadingTenants ? (
         <div className="p-12 text-center text-gray-500 bg-white rounded-xl border border-gray-200">
           <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-primary" />
           Memuat data cabang kos...
@@ -417,6 +445,14 @@ export default function DaftarKosCabangPage() {
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-green-50 text-green-700 border border-green-200">
                         <CheckCircle className="w-3 h-3" /> Aktif
                       </span>
+                    ) : tenant.status === "REVOKED" ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
+                        Akses Dicabut
+                      </span>
+                    ) : tenant.status === "NEEDS_REVISION" ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-800 border border-orange-200">
+                        Perlu Perbaikan
+                      </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
                         <Clock className="w-3 h-3" /> Menunggu Verifikasi
@@ -428,6 +464,32 @@ export default function DaftarKosCabangPage() {
                     <div className="flex items-start gap-1.5 text-xs text-gray-500 mt-2">
                       <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-gray-400" />
                       <span className="line-clamp-2">{tenant.address}</span>
+                    </div>
+                  )}
+
+                  {tenant.status === "NEEDS_REVISION" && (
+                    <div className="mt-4 rounded-lg border border-orange-200 bg-orange-50 p-4">
+                      <div className="flex items-start gap-2 text-sm text-orange-900">
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                        <div>
+                          <p className="font-semibold">Dokumen perlu dilengkapi</p>
+                          <p className="mt-1">{tenant.revision_note || "Harap lengkapi data kos Anda sesuai ketentuan."}</p>
+                          {tenant.revision_fields?.length > 0 && (
+                            <ul className="mt-2 list-inside list-disc text-xs">
+                              {tenant.revision_fields.map((field) => (
+                                <li key={field}>{revisionFieldLabels[field] ?? field}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      </div>
+                      <Link
+                        href={`/dashboard/houses/${tenant.id}/revision`}
+                        className="mt-3 inline-flex items-center gap-2 rounded-lg bg-orange-700 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-800"
+                      >
+                        Lengkapi Data
+                        <ChevronRight className="size-4" />
+                      </Link>
                     </div>
                   )}
 
@@ -459,6 +521,14 @@ export default function DaftarKosCabangPage() {
                     >
                       Buka di Dashboard <ChevronRight className="w-3.5 h-3.5" />
                     </button>
+                  ) : tenant.status === "REVOKED" ? (
+                    <span className="text-red-600 font-medium text-[11px]">
+                      Akses kos dicabut oleh Admin
+                    </span>
+                  ) : tenant.status === "NEEDS_REVISION" ? (
+                    <span className="text-orange-700 font-medium text-[11px]">
+                      Menunggu kelengkapan dokumen
+                    </span>
                   ) : (
                     <span className="text-amber-600 font-medium text-[11px]">
                       Dalam antrean verifikasi

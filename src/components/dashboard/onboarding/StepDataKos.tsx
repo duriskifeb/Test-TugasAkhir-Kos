@@ -137,13 +137,33 @@ export function StepDataKos({ form, set, errors }: StepProps) {
               </button>
             </div>
           ) : (
-            <label
-              htmlFor="ob-sku-document"
-              className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              <Upload className="size-4" />
-              Pilih file bukti SKU
-            </label>
+            <div className="space-y-3">
+              {form.existingSkuDocumentPath && (
+                <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                  <span className="inline-flex items-center gap-2 text-gray-700">
+                    <FileText className="size-5 shrink-0 text-primary" />
+                    Bukti SKU tersimpan
+                  </span>
+                  {form.existingSkuDocumentUrl && (
+                    <a
+                      href={form.existingSkuDocumentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-primary underline"
+                    >
+                      Lihat dokumen
+                    </a>
+                  )}
+                </div>
+              )}
+              <label
+                htmlFor="ob-sku-document"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                <Upload className="size-4" />
+                {form.existingSkuDocumentPath ? "Ganti file bukti SKU" : "Pilih file bukti SKU"}
+              </label>
+            </div>
           )}
         </div>
       </Field>

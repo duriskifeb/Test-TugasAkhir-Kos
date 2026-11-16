@@ -18,6 +18,8 @@ export type WizardForm = {
   subdomain: string;
   subdomainTouched: boolean;
   skuDocument: File | null;
+  existingSkuDocumentPath: string | null;
+  existingSkuDocumentUrl: string | null;
   street: string;
   region: string;
   landmark: string;
@@ -31,6 +33,7 @@ export type WizardForm = {
   /** Hanya angka, tanpa pemisah ribuan. */
   price: string;
   photos: Record<PhotoCategoryId, File[]>;
+  existingPhotos: string[];
   facilities: Facilities;
   rules: Rules;
   description: string;
@@ -42,6 +45,8 @@ export const initialForm: WizardForm = {
   subdomain: "",
   subdomainTouched: false,
   skuDocument: null,
+  existingSkuDocumentPath: null,
+  existingSkuDocumentUrl: null,
   street: "",
   region: "",
   landmark: "",
@@ -54,6 +59,7 @@ export const initialForm: WizardForm = {
   count: 1,
   price: "",
   photos: { building: [], common: [], street: [] },
+  existingPhotos: [],
   facilities: {},
   rules: defaultRules,
   description: "",
@@ -105,10 +111,10 @@ export function validateStep(form: WizardForm, step: number): Errors {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(form.subdomain) || form.subdomain.length < 3) {
       errors.subdomain = "Link website minimal 3 karakter: huruf kecil, angka, dan tanda hubung.";
     }
-    if (!form.skuDocument) errors.skuDocument = "Bukti SKU wajib diunggah.";
-    else if (!SKU_DOCUMENT_MIME_TYPES.some((type) => type === form.skuDocument?.type)) {
+    if (!form.skuDocument && !form.existingSkuDocumentPath) errors.skuDocument = "Bukti SKU wajib diunggah.";
+    else if (form.skuDocument && !SKU_DOCUMENT_MIME_TYPES.some((type) => type === form.skuDocument?.type)) {
       errors.skuDocument = "Bukti SKU harus berupa PDF, JPG, atau PNG.";
-    } else if (form.skuDocument.size > SKU_DOCUMENT_MAX_BYTES) {
+    } else if (form.skuDocument && form.skuDocument.size > SKU_DOCUMENT_MAX_BYTES) {
       errors.skuDocument = "Ukuran bukti SKU maksimal 5 MB.";
     }
     if (!form.street.trim()) errors.street = "Alamat jalan wajib diisi.";

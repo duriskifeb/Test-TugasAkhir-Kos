@@ -1,6 +1,6 @@
 "use client";
 
-import { Home, Plus, Building, MapPin, CheckCircle, Clock } from "lucide-react";
+import { Home, Plus, Building, MapPin, Ban, CheckCircle, Clock } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createCabangBaru } from "./actions";
@@ -65,6 +65,16 @@ export function HousesClient({
               {tenant.status === 'VERIFIED' && (
                 <div className="absolute top-0 right-0 bg-green-100 text-green-700 text-[10px] font-bold px-3 py-1 rounded-bl-lg flex items-center gap-1">
                   <CheckCircle className="w-3 h-3" /> AKTIF
+                </div>
+              )}
+              {tenant.status === 'REVOKED' && (
+                <div className="absolute top-0 right-0 bg-red-100 text-red-700 text-[10px] font-bold px-3 py-1 rounded-bl-lg flex items-center gap-1">
+                  <Ban className="w-3 h-3" /> AKSES DICABUT
+                </div>
+              )}
+              {tenant.status === 'NEEDS_REVISION' && (
+                <div className="absolute top-0 right-0 bg-orange-100 text-orange-800 text-[10px] font-bold px-3 py-1 rounded-bl-lg flex items-center gap-1">
+                  PERLU PERBAIKAN
                 </div>
               )}
               

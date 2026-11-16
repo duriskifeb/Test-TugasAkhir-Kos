@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   Home,
@@ -17,6 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
+import { useHydratedPathname } from "@/hooks/useHydratedPathname";
 
 type NavItem = { name: string; href: string; icon: LucideIcon; showFor: string[] };
 
@@ -68,7 +68,7 @@ export function Sidebar({
   hasBoardingHouse?: boolean;
   role?: string;
 }) {
-  const pathname = usePathname();
+  const pathname = useHydratedPathname();
   const locked = !hasBoardingHouse;
   const { main, builder } = itemsFor(role);
 
@@ -139,7 +139,7 @@ export function MobileNav({
   hasBoardingHouse?: boolean;
   role?: string;
 }) {
-  const pathname = usePathname();
+  const pathname = useHydratedPathname();
   const locked = !hasBoardingHouse;
   const { main, builder } = itemsFor(role);
   const items = [...main, ...builder, settingsItem];
