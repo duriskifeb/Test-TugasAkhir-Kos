@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { getActiveStaffTenantId } from "@/lib/staff";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 
@@ -12,14 +13,10 @@ export async function getBookings() {
   const { data: profile } = await supabase.from("profiles").select("role, email").eq("id", user.id).single();
   let tenantId = null;
 
-  if (profile?.role === "staff") {
-    const { data: staffData } = await supabase
-      .from("tenant_staffs")
-      .select("tenant_id")
-      .eq("email", user.email || "")
-      .maybeSingle();
-      
-    tenantId = staffData?.tenant_id;
+  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
+
+  if (profile?.role === "staff" || staffTenantId) {
+    tenantId = staffTenantId;
   } else {
     // Owner logic with multi-branch support via cookies
     const cookieStore = await cookies();

@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { getActiveStaffTenantId } from "@/lib/staff";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 
@@ -15,15 +16,10 @@ async function getActiveTenantId(): Promise<string | null> {
     .select("role")
     .eq("id", user.id)
     .single();
+  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
 
-  if (profile?.role === "staff") {
-    const { data: staff } = await supabase
-      .from("tenant_staffs")
-      .select("tenant_id")
-      .eq("email", user.email || "")
-      .eq("status", "active")
-      .maybeSingle();
-    return staff?.tenant_id || null;
+  if (profile?.role === "staff" || staffTenantId) {
+    return staffTenantId;
   } else {
     const cookieStore = await cookies();
     const activeTenantId = cookieStore.get("active_tenant_id")?.value;

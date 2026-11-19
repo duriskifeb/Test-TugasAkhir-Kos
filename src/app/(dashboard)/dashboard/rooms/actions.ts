@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { getActiveStaffTenantId } from "@/lib/staff";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Json } from "@/types/database.types";
@@ -61,16 +62,11 @@ export async function createRoom(formData: FormData) {
   if (!user) return { error: "Unauthorized" };
 
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
   let tenantId = null;
 
-  if (profile?.role === "staff") {
-    const { data: staffData } = await supabase
-      .from("tenant_staffs")
-      .select("tenant_id")
-      .eq("email", user.email ?? "")
-      .eq("status", "active")
-      .maybeSingle();
-    tenantId = staffData?.tenant_id;
+  if (profile?.role === "staff" || staffTenantId) {
+    tenantId = staffTenantId;
   } else {
     // Multi-cabang support for owners using cookies
     const { data: allTenants } = await supabase

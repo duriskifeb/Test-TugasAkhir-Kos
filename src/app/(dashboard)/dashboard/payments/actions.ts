@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { getActiveStaffTenantId } from "@/lib/staff";
 import { revalidatePath } from "next/cache";
 
 // Mengambil data tagihan
@@ -10,22 +11,13 @@ export async function getPaymentsData() {
 
   if (!user) return { payments: [], renters: [] };
 
-  // Ambil tenant_id
+  // Ambil tenant_id. Undangan aktif lebih diutamakan daripada role profil.
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
   let tenantId = null;
 
-  // Cek apakah user adalah owner atau staff dari profiles
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-
-  if (profile?.role === "staff") {
-    const { data: staff } = await supabase
-      .from("tenant_staffs")
-      .select("tenant_id")
-      .eq("email", user.email || "")
-      .maybeSingle();
-    
-    if (staff) {
-        tenantId = staff.tenant_id;
-    }
+  if (profile?.role === "staff" || staffTenantId) {
+    tenantId = staffTenantId;
   } else {
     // Owner logic with multi-branch support via cookies
     const { cookies } = await import("next/headers");

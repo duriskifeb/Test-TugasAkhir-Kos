@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getActiveStaffTenantId } from "@/lib/staff";
 import { redirect } from "next/navigation";
 import { DashboardClient } from "./DashboardClient";
 
@@ -17,21 +18,14 @@ export default async function DashboardPage() {
     .eq("id", user.id)
     .single();
 
-  const role = profile?.role || "owner";
+  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
+  const role = profile?.role === "staff" || staffTenantId ? "staff" : profile?.role || "owner";
   let boardingHouse: { id: string; status: string } | null = null;
   let tenantId = null;
 
   if (role === "staff") {
-    const { data: staffData } = await supabase
-      .from("tenant_staffs")
-      .select("tenant_id")
-      .eq("email", user.email ?? "")
-      .eq("status", "active")
-      .limit(1)
-      .maybeSingle();
-      
-    if (staffData) {
-      tenantId = staffData.tenant_id;
+    if (staffTenantId) {
+      tenantId = staffTenantId;
       const { data: tenantData } = await supabase
         .from("tenants")
         .select("id, status")

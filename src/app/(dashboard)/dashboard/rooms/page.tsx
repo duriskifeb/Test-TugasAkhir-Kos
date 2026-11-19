@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getActiveStaffTenantId } from "@/lib/staff";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Plus, BedDouble, Trash2, Edit } from "lucide-react";
@@ -13,17 +14,11 @@ export default async function RoomsPage() {
     redirect("/login");
   }
 
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
   let tenantId = null;
 
-  if (profile?.role === "staff") {
-    const { data: staffData } = await supabase
-      .from("tenant_staffs")
-      .select("tenant_id")
-      .eq("email", user.email ?? "")
-      .eq("status", "active")
-      .maybeSingle();
-    tenantId = staffData?.tenant_id;
+  if (staffTenantId) {
+    tenantId = staffTenantId;
   } else {
     // Owner Logic: Support for active_tenant_id cookie
     const { data: tenantsData } = await supabase

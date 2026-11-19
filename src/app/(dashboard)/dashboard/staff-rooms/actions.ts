@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { hasStaffAccess } from "@/lib/staff";
 import type { Database } from "@/types/database.types";
 
 type RoomStatus = Database["public"]["Enums"]["room_status"];
@@ -32,7 +33,7 @@ export async function updateStaffRoomStatus(roomId: string, status: RoomStatus) 
     console.error("Gagal memeriksa akses staf:", profileError);
     return { error: "Tidak dapat memeriksa akses akun Anda." };
   }
-  if (profile?.role !== "staff") {
+  if (!(await hasStaffAccess(supabase, user.email, profile?.role))) {
     return { error: "Hanya staf terdaftar yang dapat mengubah status kamar." };
   }
 

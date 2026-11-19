@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { getActiveStaffTenantId } from "@/lib/staff";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -18,13 +19,13 @@ export async function addTenant(formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error("Unauthorized");
 
-  // Get tenant ID from boarding house context (assuming they own one or are staff)
-  let tenantId = null;
+  // Undangan aktif lebih diutamakan daripada role profil.
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  
-  if (profile?.role === "staff") {
-    const { data: staffData } = await supabase.from("tenant_staffs").select("tenant_id").eq("email", user.email ?? "").eq("status", "active").single();
-    tenantId = staffData?.tenant_id;
+  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
+  let tenantId = null;
+
+  if (profile?.role === "staff" || staffTenantId) {
+    tenantId = staffTenantId;
   } else {
     const { data: tenantData } = await supabase.from("tenants").select("id").eq("owner_id", user.id).maybeSingle();
     tenantId = tenantData?.id;

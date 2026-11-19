@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getActiveStaffTenantId } from "@/lib/staff";
 import { redirect } from "next/navigation";
 import { getMaintenanceReports } from "./actions";
 import { MaintenanceClient } from "./MaintenanceClient";
@@ -14,23 +15,12 @@ export default async function MaintenancePage() {
 
   if (!user) redirect("/login");
 
-  // Tentukan tenantId berdasarkan role
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single();
-
+  // Undangan aktif lebih diutamakan daripada role profil.
+  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
   let tenantId: string | null = null;
 
-  if (profile?.role === "staff") {
-    const { data: staff } = await supabase
-      .from("tenant_staffs")
-      .select("tenant_id")
-      .eq("email", user.email ?? "")
-      .eq("status", "active")
-      .maybeSingle();
-    tenantId = staff?.tenant_id || null;
+  if (staffTenantId) {
+    tenantId = staffTenantId;
   } else {
     const cookieStore = await cookies();
     const activeTenantId = cookieStore.get("active_tenant_id")?.value;

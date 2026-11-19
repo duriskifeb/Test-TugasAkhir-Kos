@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Users, Plus, Trash2 } from "lucide-react";
 import { addTenant, removeTenant } from "./actions";
 import { redirect } from "next/navigation";
+import { getActiveStaffTenantId } from "@/lib/staff";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 
 export default async function TenantsPage() {
@@ -10,13 +11,12 @@ export default async function TenantsPage() {
 
   if (!user) redirect("/login");
 
-  // Dapatkan tenant_id untuk user ini (owner atau staff)
+  // Dapatkan tenant_id untuk user ini (undangan staf lebih diutamakan).
+  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
   let tenantId = null;
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  
-  if (profile?.role === "staff") {
-    const { data: staffData } = await supabase.from("tenant_staffs").select("tenant_id").eq("email", user.email ?? "").eq("status", "active").single();
-    tenantId = staffData?.tenant_id;
+
+  if (staffTenantId) {
+    tenantId = staffTenantId;
   } else {
     const { data: tenantData } = await supabase.from("tenants").select("id").eq("owner_id", user.id).maybeSingle();
     tenantId = tenantData?.id;
