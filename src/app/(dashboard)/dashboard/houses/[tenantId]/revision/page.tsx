@@ -36,7 +36,11 @@ export default async function TenantRevisionPage({ params }: { params: Promise<{
   if (!tenant) notFound();
   if (tenant.status !== "NEEDS_REVISION") redirect("/dashboard/houses");
 
-  const [{ data: rooms, error: roomsError }, { data: gallery, error: galleryError }] = await Promise.all([
+  const [
+    { data: rooms, error: roomsError },
+    { data: gallery, error: galleryError },
+    { data: skuLink, error: skuLinkError },
+  ] = await Promise.all([
     supabase
       .from("rooms")
       .select("name, price, room_type, tenant_type, size_length, size_width, created_at")
@@ -44,20 +48,18 @@ export default async function TenantRevisionPage({ params }: { params: Promise<{
       .is("deleted_at", null)
       .order("created_at", { ascending: true }),
     supabase.from("page_sections").select("content").eq("tenant_id", tenantId).eq("section_type", "gallery").maybeSingle(),
+    tenant.sku_document_path
+      ? supabase.storage
+          .from("tenant-documents")
+          .createSignedUrl(tenant.sku_document_path, 3600)
+      : Promise.resolve({ data: null, error: null }),
   ]);
   if (roomsError || galleryError) {
     console.error("Gagal memuat kamar atau foto kos untuk revisi:", roomsError ?? galleryError);
     throw new Error("Data kamar atau foto kos gagal dimuat. Silakan coba kembali.");
   }
-
-  let skuDocumentUrl: string | null = null;
-  if (tenant.sku_document_path) {
-    const { data, error } = await supabase.storage
-      .from("tenant-documents")
-      .createSignedUrl(tenant.sku_document_path, 3600);
-    if (error) console.error("Gagal membuat tautan bukti SKU untuk revisi:", error);
-    else skuDocumentUrl = data.signedUrl;
-  }
+  if (skuLinkError) console.error("Gagal membuat tautan bukti SKU untuk revisi:", skuLinkError);
+  const skuDocumentUrl = skuLink?.signedUrl ?? null;
 
   const address = tenant.address ?? "";
   const splitAt = address.lastIndexOf(",");
@@ -93,8 +95,8 @@ export default async function TenantRevisionPage({ params }: { params: Promise<{
     <TenantRevisionWizard
       tenantId={tenant.id}
       initialForm={form}
-      note={tenant.revision_note ?? "Harap lengkapi data kos Anda sesuai ketentuan."}
       revisionFields={revisionFields}
+      revisionNote={tenant.revision_note}
     />
   );
 }

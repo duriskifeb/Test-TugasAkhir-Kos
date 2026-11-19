@@ -473,7 +473,7 @@ export default function DaftarKosCabangPage() {
                         <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                         <div>
                           <p className="font-semibold">Dokumen perlu dilengkapi</p>
-                          <p className="mt-1">{tenant.revision_note || "Harap lengkapi data kos Anda sesuai ketentuan."}</p>
+                          <p className="mt-1">Admin meminta Anda meninjau dan memperbaiki bagian yang ditandai.</p>
                           {tenant.revision_fields?.length > 0 && (
                             <ul className="mt-2 list-inside list-disc text-xs">
                               {tenant.revision_fields.map((field) => (

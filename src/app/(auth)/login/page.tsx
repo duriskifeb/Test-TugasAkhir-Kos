@@ -16,6 +16,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [authenticated, setAuthenticated] = useState(false);
 
   const supabase = createClient();
 
@@ -33,33 +34,41 @@ export default function LoginPage() {
         setError(getAuthErrorMessage(signInError, "login"));
         return;
       }
-
-      let redirectUrl = "/dashboard";
-      if (signInData.user) {
-        const userRoleMeta = signInData.user.user_metadata?.role;
-
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("role")
-          .eq("id", signInData.user.id)
-          .single();
-
-        const finalRole = profile?.role || userRoleMeta;
-
-        if (finalRole === "admin") {
-          redirectUrl = "/admin/dashboard";
-        } else if (finalRole === "renter") {
-          redirectUrl = "/renter/dashboard";
-        } else {
-          redirectUrl = "/dashboard";
-        }
+      if (!signInData.user) {
+        setError("Login belum berhasil. Akun tidak ditemukan dari respons layanan.");
+        return;
       }
 
-      setMessage("Login berhasil! Mengalihkan ke dashboard...");
-      setTimeout(() => {
-        router.push(redirectUrl);
-      }, 1500);
+      let redirectUrl = "/dashboard";
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", signInData.user.id)
+        .maybeSingle();
+
+      if (profileError) {
+        console.error("Gagal membaca role profil setelah login:", profileError);
+        setError("Login berhasil, tetapi profil akun gagal dimuat. Coba muat ulang halaman atau hubungi administrator.");
+        return;
+      }
+
+      const finalRole = profile?.role || signInData.user.user_metadata?.role;
+      if (finalRole === "admin") {
+        redirectUrl = "/admin/dashboard";
+      } else if (finalRole === "renter") {
+        redirectUrl = "/renter/dashboard";
+      } else if (finalRole !== "owner" && finalRole !== "staff") {
+        console.error("Role akun tidak dikenali setelah login:", finalRole);
+        setError("Login berhasil, tetapi peran akun belum terdaftar dengan benar. Hubungi administrator.");
+        return;
+      }
+
+      setAuthenticated(true);
+      setMessage("Login berhasil. Mengalihkan ke dashboard...");
+      router.replace(redirectUrl);
+      router.refresh();
     } catch (err: unknown) {
+      console.error("Login gagal karena kesalahan tak terduga:", err);
       setError(getAuthErrorMessage(err, "login"));
     } finally {
       setLoading(false);
@@ -131,8 +140,8 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <button type="submit" disabled={loading} className="btn btn-primary btn-lg w-full">
-          {loading ? "Memproses..." : "Masuk"}
+        <button type="submit" disabled={loading || authenticated} className="btn btn-primary btn-lg w-full">
+          {loading ? "Memproses..." : authenticated ? "Mengalihkan..." : "Masuk"}
         </button>
       </form>
 

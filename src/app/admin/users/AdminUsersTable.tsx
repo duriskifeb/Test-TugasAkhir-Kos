@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Ban, CheckCircle2, Filter, Menu, ShieldAlert } from "lucide-react";
 import { toggleSuspend } from "./actions";
+import { ConfirmStatusToggle } from "@/components/admin/ConfirmStatusToggle";
 
 type UserRow = {
   id: string;
@@ -54,9 +55,11 @@ function getSortValue(user: UserRow, key: "full_name" | "email") {
 export function AdminUsersTable({
   users,
   hasLoadError,
+  searchQuery,
 }: {
   users: UserRow[];
   hasLoadError: boolean;
+  searchQuery: string;
 }) {
   const [openMenu, setOpenMenu] = useState<"full_name" | "email" | "actions" | null>(null);
   const [sort, setSort] = useState<{
@@ -91,10 +94,17 @@ export function AdminUsersTable({
   }, []);
 
   const visibleUsers = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase("id-ID");
     const filteredUsers = users.filter((user) => {
-      if (accountFilter === "suspended") return user.is_suspended === true;
-      if (accountFilter === "active") return user.is_suspended !== true;
-      return true;
+      const matchesAccount =
+        accountFilter === "all" ||
+        (accountFilter === "suspended" && user.is_suspended === true) ||
+        (accountFilter === "active" && user.is_suspended !== true);
+      const searchableText = [user.full_name, user.email, user.phone]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase("id-ID");
+      return matchesAccount && (!query || searchableText.includes(query));
     });
 
     if (!sort) return filteredUsers;
@@ -106,7 +116,7 @@ export function AdminUsersTable({
       );
       return sort.direction === "asc" ? comparison : -comparison;
     });
-  }, [users, accountFilter, sort]);
+  }, [users, accountFilter, sort, searchQuery]);
 
   const startResize = (key: ColumnKey, event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -281,7 +291,7 @@ export function AdminUsersTable({
   const tableWidth = columns.reduce((total, column) => total + columnWidths[column.key], 0);
 
   return (
-    <table
+      <table
       className="min-w-full table-fixed border-collapse border border-gray-300 text-left text-sm text-gray-600"
       style={{ width: `${tableWidth}px` }}
     >
@@ -319,31 +329,24 @@ export function AdminUsersTable({
                 )}
               </td>
               <td className="whitespace-nowrap border border-gray-300 px-6 py-4 text-right">
-                <form action={toggleSuspend}>
-                  <input type="hidden" name="id" value={user.id} />
-                  <input
-                    type="hidden"
-                    name="is_suspended"
-                    value={user.is_suspended ? "true" : "false"}
-                  />
-                  <button
-                    type="submit"
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-all ${
-                      user.is_suspended
-                        ? "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                        : "bg-red-50 text-red-700 hover:bg-red-100"
-                    }`}
-                  >
-                    {user.is_suspended ? (
-                      "Pulihkan Akun"
-                    ) : (
-                      <>
-                        <ShieldAlert className="size-3.5" />
-                        Suspend
-                      </>
-                    )}
-                  </button>
-                </form>
+                <ConfirmStatusToggle
+                  action={toggleSuspend}
+                  fields={{ id: user.id, is_suspended: user.is_suspended ? "true" : "false" }}
+                  checked={!user.is_suspended}
+                  onLabel="Aktif"
+                  offLabel="Suspended"
+                  title={user.is_suspended ? `Pulihkan akun ${user.full_name ?? user.email ?? "pengguna ini"}?` : `Suspend akun ${user.full_name ?? user.email ?? "pengguna ini"}?`}
+                  description={
+                    user.is_suspended
+                      ? "Pemilik kos akan mendapat akses login kembali."
+                      : "Pemilik kos tidak bisa login sampai akun dipulihkan."
+                  }
+                  confirmLabel={user.is_suspended ? "Pulihkan Akun" : "Suspend"}
+                  destructive={!user.is_suspended}
+                  ariaLabel={`${user.is_suspended ? "Pulihkan" : "Suspend"} akun ${user.full_name ?? user.email ?? "pengguna ini"}`}
+                  onIcon={<CheckCircle2 className="size-3.5" />}
+                  offIcon={<ShieldAlert className="size-3.5" />}
+                />
               </td>
             </tr>
           ))
@@ -353,12 +356,14 @@ export function AdminUsersTable({
               {hasLoadError
                 ? "Data akun tidak dapat dimuat."
                 : users.length === 0
-                ? "Belum ada akun Pemilik Kos terdaftar."
-                : accountFilter === "suspended"
-                  ? "Tidak ada akun yang disuspend."
-                  : accountFilter === "active"
-                    ? "Tidak ada akun aktif."
-                    : "Tidak ada akun yang sesuai."}
+                  ? "Belum ada akun Pemilik Kos terdaftar."
+                  : searchQuery.trim()
+                    ? "Tidak ada data yang cocok dengan pencarian."
+                    : accountFilter === "suspended"
+                      ? "Tidak ada akun yang disuspend."
+                      : accountFilter === "active"
+                        ? "Tidak ada akun aktif."
+                        : "Tidak ada akun yang sesuai."}
             </td>
           </tr>
         )}

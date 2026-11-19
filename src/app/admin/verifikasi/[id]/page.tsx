@@ -12,6 +12,7 @@ import {
   tenantTypeLabel,
   type TenantType,
 } from "@/lib/kos-options";
+import { ConfirmStatusToggle } from "@/components/admin/ConfirmStatusToggle";
 import { setTenantStatus } from "../actions";
 import { ReturnForRevisionButton } from "../ReturnForRevisionButton";
 
@@ -133,22 +134,29 @@ export default async function AdminVerifikasiDetailPage({ params }: { params: Pr
         </div>
         <div className="flex flex-wrap gap-2">
           {needsRevision ? (
-            <span className="inline-flex items-center rounded-lg border border-orange-200 bg-orange-50 px-4 py-2.5 text-sm font-semibold text-orange-800">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-4 py-2.5 text-sm font-semibold text-orange-800">
+              <Clock className="size-4" />
               Menunggu perbaikan dari pemilik
             </span>
           ) : (
-            <form action={setTenantStatus}>
-              <input type="hidden" name="id" value={tenant.id} />
-              <input type="hidden" name="to" value={verified ? "REVOKED" : "VERIFIED"} />
-              <button
-                type="submit"
-                className={`inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-semibold ${
-                  verified ? "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50" : "bg-primary text-white hover:bg-primary-hover"
-                }`}
-              >
-                {verified ? "Cabut Akses" : "Verifikasi Kos Ini"}
-              </button>
-            </form>
+            <ConfirmStatusToggle
+              action={setTenantStatus}
+              fields={{ id: tenant.id, to: verified ? "REVOKED" : "VERIFIED" }}
+              checked={verified}
+              onLabel="Terverifikasi"
+              offLabel={revoked ? "Akses Dicabut" : "Menunggu Verifikasi"}
+              title={verified ? `Cabut akses ${tenant.name}?` : `Verifikasi ${tenant.name}?`}
+              description={
+                verified
+                  ? "Akses kos akan dicabut dan pemilik tidak bisa memakai dashboard sampai diverifikasi ulang."
+                  : "Kos akan disetujui dan pemilik bisa memakai dashboard serta website kos."
+              }
+              confirmLabel={verified ? "Cabut Akses" : "Verifikasi Kos Ini"}
+              destructive={verified}
+              ariaLabel={`${verified ? "Cabut akses" : "Verifikasi"} ${tenant.name}`}
+              onIcon={<CheckCircle2 className="size-3.5" />}
+              offIcon={revoked ? <Ban className="size-3.5" /> : <Clock className="size-3.5" />}
+            />
           )}
           {tenant.status === "UNVERIFIED" && (
             <ReturnForRevisionButton tenantId={tenant.id} tenantName={tenant.name} />

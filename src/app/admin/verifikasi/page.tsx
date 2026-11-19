@@ -1,6 +1,6 @@
-import { Ban, CheckCircle2, Clock } from "lucide-react";
+
 import { createClient } from "@/lib/supabase/server";
-import { VerifikasiTable } from "./VerifikasiTable";
+import { AdminVerifikasiClient } from "./AdminVerifikasiClient";
 import { VerificationNotice } from "./VerificationNotice";
 
 const hasilPesan: Record<string, { text: string; tone: "ok" | "error" }> = {
@@ -61,43 +61,15 @@ export default async function AdminVerifikasiPage({ searchParams }: { searchPara
   const needsRevision = boardingHouses.filter((bh) => bh.status === "NEEDS_REVISION").length;
   const revoked = boardingHouses.filter((bh) => bh.status === "REVOKED").length;
   const notice = hasil ? hasilPesan[hasil] : undefined;
-  const queueTone =
-    pending > 0
-      ? "border-amber-200 bg-amber-50 text-amber-800"
-      : needsRevision > 0
-        ? "border-orange-200 bg-orange-50 text-orange-800"
-        : revoked > 0
-        ? "border-red-200 bg-red-50 text-red-800"
-        : "border-green-200 bg-green-50 text-green-800";
 
   return (
     <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Validasi Pemilik Kos</h1>
-          <p className="text-gray-500 mt-1">Periksa data kos yang didaftarkan pemilik, lalu verifikasi.</p>
-        </div>
-        <span
-          className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold ${queueTone}`}
-        >
-          {pending > 0 ? (
-            <Clock className="size-4" />
-          ) : needsRevision > 0 ? (
-            <Clock className="size-4" />
-          ) : revoked > 0 ? (
-            <Ban className="size-4" />
-          ) : (
-            <CheckCircle2 className="size-4" />
-          )}
-          {pending > 0
-            ? `${pending} menunggu verifikasi`
-            : needsRevision > 0
-              ? `${needsRevision} perlu perbaikan`
-              : revoked > 0
-                ? `${revoked} akses dicabut`
-                : "Semua sudah diverifikasi"}
-        </span>
-      </div>
+      <AdminVerifikasiClient
+        rows={verificationRows}
+        pending={pending}
+        needsRevision={needsRevision}
+        revoked={revoked}
+      />
 
       {notice && <VerificationNotice notice={notice} />}
 
@@ -111,11 +83,7 @@ export default async function AdminVerifikasiPage({ searchParams }: { searchPara
         </div>
       )}
 
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div className="overflow-x-auto">
-          <VerifikasiTable rows={verificationRows} />
-        </div>
-      </div>
+
     </div>
   );
 }

@@ -12,11 +12,17 @@ const tenantTypes: { value: TenantType; note?: string }[] = [
 
 const sizeLabel = (n: number) => String(n).replace(".", ",");
 
-export function StepKamar({ form, set, errors }: StepProps) {
+export function StepKamar({ form, set, errors, revisionFields = [] }: StepProps) {
   const price = form.price ? Number(form.price).toLocaleString("id-ID") : "";
+  const needsRevision = revisionFields.includes("kamar");
 
   return (
-    <div className="space-y-6">
+    <div
+      data-revision-field="kamar"
+      tabIndex={-1}
+      className={`space-y-6 ${needsRevision ? "rounded-xl border-2 border-orange-300 bg-orange-50/30 p-4" : ""}`}
+    >
+      {needsRevision && <p className="rounded-lg bg-orange-100 p-3 text-sm font-medium text-orange-900">Periksa dan perbaiki data kamar yang diminta.</p>}
       <p className="rounded-lg bg-primary-soft p-3 text-sm text-gray-800">
         Isi data satu tipe kamar. Semua kamar dibuat berstatus <strong>tersedia</strong>, dan penghuni yang sudah menempati
         kamar ditambahkan lewat menu Penyewa. Tipe kamar lain bisa ditambah nanti di menu Kamar.

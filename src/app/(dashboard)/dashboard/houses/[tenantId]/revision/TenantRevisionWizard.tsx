@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+
 import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { removeSkuDocument, uploadSkuDocument } from "@/lib/sku-document";
@@ -23,6 +24,13 @@ const stepFields = [
   new Set(["kamar"]),
   new Set(["foto_fasilitas", "peraturan_deskripsi"]),
 ];
+const fieldStep: Record<string, number> = {
+  data_kos: 0,
+  dokumen_sku: 0,
+  kamar: 1,
+  foto_fasilitas: 2,
+  peraturan_deskripsi: 2,
+};
 const revisionLabels: Record<string, string> = {
   data_kos: "Data kos dan alamat",
   dokumen_sku: "Bukti SKU",
@@ -31,31 +39,51 @@ const revisionLabels: Record<string, string> = {
   peraturan_deskripsi: "Peraturan dan deskripsi",
 };
 
+function initialRevisionStep(fields: string[]) {
+  for (const field of fields) {
+    const stepIndex = fieldStep[field];
+    if (stepIndex !== undefined) return stepIndex;
+  }
+  return 0;
+}
+
 export function TenantRevisionWizard({
   tenantId,
   initialForm,
-  note,
   revisionFields,
+  revisionNote,
 }: {
   tenantId: string;
   initialForm: WizardForm;
-  note: string;
   revisionFields: string[];
+  revisionNote: string | null;
 }) {
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(() => initialRevisionStep(revisionFields));
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
-  const bodyRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    bodyRef.current?.scrollTo({ top: 0 });
     headingRef.current?.focus();
   }, [step]);
+
+  // Arahkan langsung ke bagian pertama yang ditandai admin, bukan hanya ke judul halaman.
+  const targetRevisionField = revisionFields.find((field) => fieldStep[field] !== undefined) ?? null;
+  useEffect(() => {
+    if (!targetRevisionField) return;
+    const frame = requestAnimationFrame(() => {
+      const target = Array.from(document.querySelectorAll<HTMLElement>("[data-revision-field]"))
+        .find((element) => element.dataset.revisionField === targetRevisionField);
+      if (!target) return;
+      target.scrollIntoView({ block: "center", behavior: "smooth" });
+      target.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [targetRevisionField]);
 
   const set = (patch: Partial<WizardForm>) => {
     setForm((current) => ({ ...current, ...patch }));
@@ -69,7 +97,7 @@ export function TenantRevisionWizard({
   const showErrors = (nextErrors: Errors) => {
     setErrors(nextErrors);
     requestAnimationFrame(() => {
-      const target = bodyRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [role="alert"]');
+      const target = document.querySelector<HTMLElement>('[aria-invalid="true"], [role="alert"]');
       target?.scrollIntoView({ block: "center", behavior: "smooth" });
       if (target && target.matches("input, select, textarea")) target.focus({ preventScroll: true });
     });
@@ -87,6 +115,9 @@ export function TenantRevisionWizard({
       const stepErrors = validateStep(form, currentStep);
       if (currentStep === 0 && revisionFields.includes("dokumen_sku") && !form.skuDocument) {
         stepErrors.skuDocument = "Admin meminta bukti SKU diperbarui. Unggah dokumen yang sudah diperbaiki.";
+      }
+      if (currentStep === 0 && revisionFields.length > 0 && !revisionFields.includes("dokumen_sku")) {
+        delete stepErrors.skuDocument;
       }
       if (Object.keys(stepErrors).length) {
         setStep(currentStep);
@@ -169,28 +200,17 @@ export function TenantRevisionWizard({
   const highlightedSections = revisionFields.filter((field) => stepFields[step].has(field));
 
   return (
-    <main className="mx-auto max-w-3xl p-4 sm:p-8">
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+    <main className="mx-auto w-full max-w-3xl px-2 pt-2 pb-10 sm:px-4 sm:pt-4 sm:pb-12">
+      <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
         <header className="border-b border-orange-200 bg-orange-50 p-5 sm:p-8">
-          <Link href="/dashboard/houses" className="inline-flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-gray-900">
-            <ArrowLeft className="size-4" />
-            Kembali ke daftar kos
-          </Link>
-          <h1 ref={headingRef} tabIndex={-1} className="mt-5 text-2xl font-bold text-gray-900">
+          <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold text-gray-900">
             Lengkapi Data Kos
           </h1>
-          <div className="mt-4 flex items-start gap-3 rounded-lg border border-orange-200 bg-white p-4 text-sm text-orange-950">
-            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-orange-700" />
-            <div>
-              <p className="font-semibold">Catatan dari admin</p>
-              <p className="mt-1 whitespace-pre-wrap">{note}</p>
-              <ul className="mt-2 list-inside list-disc">
-                {revisionFields.map((field) => (
-                  <li key={field}>{revisionLabels[field] ?? field}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
+          {revisionNote && (
+            <p className="mt-2 whitespace-pre-line rounded-lg border border-orange-200 bg-white p-3 text-sm text-orange-900">
+              <span className="font-semibold">Catatan admin: </span>{revisionNote}
+            </p>
+          )}
           <ol aria-label="Langkah formulir revisi" className="mt-5 flex items-center gap-2">
             {stepTitles.map((title, index) => (
               <li key={title} className="flex flex-1 items-center gap-2">
@@ -207,15 +227,18 @@ export function TenantRevisionWizard({
           </ol>
         </header>
 
-        <div ref={bodyRef} className="max-h-[65dvh] overflow-y-auto p-5 sm:p-8">
+        <div className="p-5 pb-7 sm:p-8 sm:pb-10">
           {highlightedSections.length > 0 && (
-            <div className="mb-5 rounded-lg border border-orange-300 bg-orange-50 p-3 text-sm text-orange-900">
-              Bagian yang perlu diperiksa pada langkah ini:{" "}
-              <strong>{highlightedSections.map((field) => revisionLabels[field] ?? field).join(", ")}</strong>
+            <div className="mb-5 flex items-start gap-2 rounded-lg border border-orange-300 bg-orange-50 p-3 text-sm text-orange-900">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+              <p>
+                Periksa dan perbaiki bagian yang ditandai: {" "}
+                <strong>{highlightedSections.map((field) => revisionLabels[field] ?? field).join(", ")}</strong>
+              </p>
             </div>
           )}
-          <div className={highlightedSections.length ? "rounded-xl border-2 border-orange-200 p-4 sm:p-5" : ""}>
-            <StepView form={form} set={set} errors={errors} />
+          <div className={highlightedSections.length ? "rounded-xl border-2 border-orange-300 bg-orange-50/30 p-4 sm:p-5" : ""}>
+            <StepView form={form} set={set} errors={errors} revisionFields={revisionFields} />
           </div>
           {errors.photos && <p role="alert" className="mt-2 text-sm font-medium text-red-700">{errors.photos}</p>}
           {submitError && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{submitError}</p>}

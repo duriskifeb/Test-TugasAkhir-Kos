@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Ban, CheckCircle2, Clock, Filter, Menu } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, CheckCircle2, Clock, Eye, Filter, Menu } from "lucide-react";
 import { setTenantStatus } from "./actions";
+import { ConfirmStatusToggle } from "@/components/admin/ConfirmStatusToggle";
 import { ReturnForRevisionButton } from "./ReturnForRevisionButton";
 
 type VerificationRow = {
@@ -77,7 +78,7 @@ function getSortValue(row: VerificationRow, key: ColumnKey): string {
   }
 }
 
-export function VerifikasiTable({ rows }: { rows: VerificationRow[] }) {
+export function VerifikasiTable({ rows, searchQuery }: { rows: VerificationRow[]; searchQuery: string }) {
   const [openMenu, setOpenMenu] = useState<ColumnKey | null>(null);
   const [sort, setSort] = useState<{ key: ColumnKey; direction: SortDirection } | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -110,12 +111,22 @@ export function VerifikasiTable({ rows }: { rows: VerificationRow[] }) {
   }, []);
 
   const sortedRows = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase("id-ID");
     const filteredRows = rows.filter((row) => {
-      if (statusFilter === "pending") return row.status === "UNVERIFIED";
-      if (statusFilter === "revision") return row.status === "NEEDS_REVISION";
-      if (statusFilter === "revoked") return row.status === "REVOKED";
-      if (statusFilter === "verified") return row.status === "VERIFIED";
-      return true;
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "pending" && row.status === "UNVERIFIED") ||
+        (statusFilter === "revision" && row.status === "NEEDS_REVISION") ||
+        (statusFilter === "revoked" && row.status === "REVOKED") ||
+        (statusFilter === "verified" && row.status === "VERIFIED");
+      const searchableText = [
+        row.name,
+        row.subdomain,
+        row.owner?.full_name,
+        row.owner?.email,
+        row.owner?.phone,
+      ].filter(Boolean).join(" ").toLocaleLowerCase("id-ID");
+      return matchesStatus && (!query || searchableText.includes(query));
     });
     if (!sort) return filteredRows;
     return [...filteredRows].sort((a, b) => {
@@ -127,7 +138,7 @@ export function VerifikasiTable({ rows }: { rows: VerificationRow[] }) {
             });
       return sort.direction === "asc" ? comparison : -comparison;
     });
-  }, [rows, sort, statusFilter]);
+  }, [rows, sort, statusFilter, searchQuery]);
 
   const selectSort = (key: ColumnKey, direction: SortDirection) => {
     setSort({ key, direction });
@@ -301,8 +312,9 @@ export function VerifikasiTable({ rows }: { rows: VerificationRow[] }) {
   );
 
   return (
+    <div className="w-full min-w-0 overflow-x-auto overscroll-x-contain">
     <table
-      className="min-w-full table-fixed border-collapse border border-gray-300 text-left text-sm text-gray-600"
+      className="table-fixed border-collapse border border-gray-300 text-left text-sm text-gray-600"
       style={{ width: `${tableWidth}px` }}
     >
       <colgroup>
@@ -364,28 +376,33 @@ export function VerifikasiTable({ rows }: { rows: VerificationRow[] }) {
                     <Link
                       href={`/admin/verifikasi/${bh.id}`}
                       aria-label={`Periksa data ${bh.name}`}
-                      className="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                      className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
                     >
+                      <Eye className="size-3.5" />
                       Periksa Data
                     </Link>
                     {bh.status !== "NEEDS_REVISION" ? (
-                      <form action={setTenantStatus}>
-                        <input type="hidden" name="id" value={bh.id} />
-                        <input type="hidden" name="to" value={verified ? "REVOKED" : "VERIFIED"} />
-                        <button
-                          type="submit"
-                          aria-label={`${verified ? "Cabut akses" : "Verifikasi"} ${bh.name}`}
-                          className={`inline-flex items-center justify-center rounded-lg px-4 py-2 text-xs font-semibold transition-all ${
-                            verified
-                              ? "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
-                              : "bg-primary text-white hover:bg-primary-hover"
-                          }`}
-                        >
-                          {verified ? "Cabut Akses" : "Verifikasi"}
-                        </button>
-                      </form>
+                      <ConfirmStatusToggle
+                        action={setTenantStatus}
+                        fields={{ id: bh.id, to: verified ? "REVOKED" : "VERIFIED" }}
+                        checked={verified}
+                        onLabel="Terverifikasi"
+                        offLabel={revoked ? "Akses Dicabut" : "Menunggu Verifikasi"}
+                        title={verified ? `Cabut akses ${bh.name}?` : `Verifikasi ${bh.name}?`}
+                        description={
+                          verified
+                            ? "Akses kos akan dicabut dan pemilik tidak bisa memakai dashboard sampai diverifikasi ulang."
+                            : "Kos akan disetujui dan pemilik bisa memakai dashboard serta website kos."
+                        }
+                        confirmLabel={verified ? "Cabut Akses" : "Verifikasi"}
+                        destructive={verified}
+                        ariaLabel={`${verified ? "Cabut akses" : "Verifikasi"} ${bh.name}`}
+                        onIcon={<CheckCircle2 className="size-3.5" />}
+                        offIcon={revoked ? <Ban className="size-3.5" /> : <Clock className="size-3.5" />}
+                      />
                     ) : (
-                      <span className="inline-flex items-center rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-800">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-800">
+                        <Clock className="size-3.5" />
                         Menunggu Pemilik
                       </span>
                     )}
@@ -403,13 +420,16 @@ export function VerifikasiTable({ rows }: { rows: VerificationRow[] }) {
               colSpan={initialColumns.length}
               className="border border-gray-300 px-6 py-8 text-center text-gray-500"
             >
-              {statusFilter === "all"
-                ? "Belum ada pendaftaran kos."
-                : "Tidak ada kos dengan status yang dipilih."}
+              {searchQuery.trim()
+                ? "Tidak ada data yang cocok dengan pencarian."
+                : statusFilter === "all"
+                  ? "Belum ada pendaftaran kos."
+                  : "Tidak ada kos dengan status yang dipilih."}
             </td>
           </tr>
         )}
       </tbody>
     </table>
+    </div>
   );
 }

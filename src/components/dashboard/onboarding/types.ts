@@ -99,6 +99,7 @@ export type StepProps = {
   form: WizardForm;
   set: (patch: Partial<WizardForm>) => void;
   errors: Errors;
+  revisionFields?: string[];
 };
 
 export const stepTitles = ["Data Kos", "Kamar Kos", "Foto & Fasilitas"] as const;

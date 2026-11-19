@@ -278,11 +278,27 @@ function RulesPicker({ form, set }: Pick<StepProps, "form" | "set">) {
 
 // ---------------------------------------------------------------- langkah 3
 
-export function StepFotoFasilitas({ form, set, errors }: StepProps) {
+export function StepFotoFasilitas({ form, set, errors, revisionFields = [] }: StepProps) {
+  const highlightedFields = revisionFields.filter((field) => field === "foto_fasilitas" || field === "peraturan_deskripsi");
+  const needsPhotosFacilities = revisionFields.includes("foto_fasilitas");
+  const needsRulesDescription = revisionFields.includes("peraturan_deskripsi");
+
   return (
     <div className="space-y-8">
-      <PhotoPicker form={form} set={set} />
-      <FacilityPicker form={form} set={set} errors={errors} />
+      {highlightedFields.length > 0 && <p className="rounded-lg bg-orange-100 p-3 text-sm font-medium text-orange-900">Periksa dan perbaiki bagian yang ditandai.</p>}
+      <div
+        data-revision-field="foto_fasilitas"
+        tabIndex={-1}
+        className={needsPhotosFacilities ? "space-y-8 rounded-xl border-2 border-orange-300 bg-orange-50/30 p-4" : "space-y-8"}
+      >
+        <PhotoPicker form={form} set={set} />
+        <FacilityPicker form={form} set={set} errors={errors} />
+      </div>
+      <div
+        data-revision-field="peraturan_deskripsi"
+        tabIndex={-1}
+        className={needsRulesDescription ? "space-y-5 rounded-xl border-2 border-orange-300 bg-orange-50/30 p-4" : "space-y-5"}
+      >
       <RulesPicker form={form} set={set} />
 
       <div className="space-y-2">
@@ -345,6 +361,7 @@ export function StepFotoFasilitas({ form, set, errors }: StepProps) {
           </span>
         </label>
         {errors.agree && <p role="alert" className="mt-1.5 text-sm font-medium text-red-700">{errors.agree}</p>}
+      </div>
       </div>
     </div>
   );

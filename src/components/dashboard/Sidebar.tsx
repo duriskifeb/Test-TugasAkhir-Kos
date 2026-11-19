@@ -114,7 +114,7 @@ export function Sidebar({
   };
 
   return (
-    <aside className="hidden w-64 shrink-0 flex-col border-r border-gray-200 bg-white md:flex">
+    <aside className="flex h-full w-full flex-col border-r border-gray-200 bg-white">
       <div className="flex h-16 items-center border-b border-gray-200 px-5">
         <Logo href="/dashboard" asLink={!locked} />
       </div>

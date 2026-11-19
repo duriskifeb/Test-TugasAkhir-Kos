@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { RotateCcw } from "lucide-react";
 import { returnTenantForRevision } from "./actions";
 
 const sections = [
@@ -20,8 +21,9 @@ export function ReturnForRevisionButton({ tenantId, tenantName }: { tenantId: st
         type="button"
         onClick={() => setOpen(true)}
         aria-label={`Kembalikan ${tenantName} untuk dilengkapi`}
-        className="inline-flex items-center justify-center rounded-lg border border-orange-300 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-800 hover:bg-orange-100"
+        className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-orange-300 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-800 hover:bg-orange-100"
       >
+        <RotateCcw className="size-3.5" />
         Kembalikan
       </button>
       {open && (
