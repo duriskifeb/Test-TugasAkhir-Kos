@@ -18,8 +18,10 @@ export function StepDataKos({ form, set, errors, revisionFields = [] }: StepProp
     set({
       latitude: p.lat,
       longitude: p.lng,
-      street: p.street,
-      region: p.region,
+      // Saat GPS kasar, KosMap sengaja mengirim alamat kosong agar alamat
+      // yang sudah diisi tidak ikut tertimpa sebelum pin digeser.
+      street: p.street || form.street,
+      region: p.region || form.region,
     });
 
   useEffect(() => {
@@ -45,11 +47,7 @@ export function StepDataKos({ form, set, errors, revisionFields = [] }: StepProp
   return (
     <div className="space-y-6">
       {(!isRevision || needsKosRevision) && (
-        <div
-          data-revision-field="data_kos"
-          tabIndex={-1}
-          className={needsKosRevision ? "space-y-6 rounded-xl border-2 border-orange-300 bg-orange-50/30 p-4" : "space-y-6"}
-        >
+        <div className={needsKosRevision ? "space-y-6 rounded-xl border-2 border-orange-300 bg-orange-50/30 p-4" : "space-y-6"}>
           {needsKosRevision && (
             <p className="rounded-lg bg-orange-100 p-3 text-sm font-medium text-orange-900">
               Periksa kembali nama kos, link website, alamat, dan patokan lokasi.
@@ -98,11 +96,7 @@ export function StepDataKos({ form, set, errors, revisionFields = [] }: StepProp
       )}
 
       {(!isRevision || needsSkuRevision) && (
-        <div
-          data-revision-field="dokumen_sku"
-          tabIndex={-1}
-          className={needsSkuRevision ? "rounded-xl border-2 border-orange-300 bg-orange-50/30 p-4" : ""}
-        >
+        <div className={needsSkuRevision ? "rounded-xl border-2 border-orange-300 bg-orange-50/30 p-4" : ""}>
           {needsSkuRevision && (
             <p className="mb-4 rounded-lg bg-orange-100 p-3 text-sm font-medium text-orange-900">
               Admin meminta bukti SKU diperiksa atau diganti.

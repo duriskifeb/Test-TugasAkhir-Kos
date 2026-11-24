@@ -11,6 +11,38 @@ export async function updateTenantProfile(formData: FormData) {
     const description = formData.get("description") as string;
     const subdomain = formData.get("subdomain") as string;
 
+    // Koordinat opsional: bila tidak dikirim, data lama tidak ikut ditimpa.
+    const latitudeRaw = formData.get("latitude");
+    const longitudeRaw = formData.get("longitude");
+    const accuracyRaw = formData.get("location_accuracy");
+    const hasLatitude = latitudeRaw !== null && String(latitudeRaw).trim() !== "";
+    const hasLongitude = longitudeRaw !== null && String(longitudeRaw).trim() !== "";
+    const hasAccuracy = accuracyRaw !== null && String(accuracyRaw).trim() !== "";
+
+    const latitude = hasLatitude ? Number(latitudeRaw) : null;
+    const longitude = hasLongitude ? Number(longitudeRaw) : null;
+    const locationAccuracy = hasAccuracy ? Number(accuracyRaw) : null;
+
+    if (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
+        return { error: "Latitude harus berada di antara -90 dan 90." };
+    }
+    if (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
+        return { error: "Longitude harus berada di antara -180 dan 180." };
+    }
+    if (locationAccuracy !== null && (!Number.isFinite(locationAccuracy) || locationAccuracy < 0)) {
+        return { error: "Akurasi lokasi tidak valid." };
+    }
+
+    const coordinates =
+        latitude !== null && longitude !== null
+            ? {
+                latitude,
+                longitude,
+                location_accuracy: locationAccuracy,
+                location_updated_at: new Date().toISOString(),
+            }
+            : {};
+
     if (!id || !name || !subdomain) {
         return { error: "ID, Nama Kos, dan Subdomain wajib diisi." };
     }
@@ -37,6 +69,7 @@ export async function updateTenantProfile(formData: FormData) {
             address: address,
             description: description,
             subdomain: formattedSubdomain,
+            ...coordinates,
         })
         .eq("id", id);
 

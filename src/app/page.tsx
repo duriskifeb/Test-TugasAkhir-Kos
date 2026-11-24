@@ -23,6 +23,7 @@ import { AlurTabs } from "@/components/landing/AlurTabs";
 import { RoleTabs } from "@/components/landing/RoleTabs";
 
 const navLinks = [
+  { href: "/peta", label: "Peta Kos" },
   { href: "#alur", label: "Alur kerja" },
   { href: "#fitur", label: "Fitur" },
   { href: "#peran", label: "Peran" },
@@ -100,6 +101,7 @@ const footerLinks = [
       { href: "#fitur", label: "Fitur" },
       { href: "#peran", label: "Peran" },
       { href: "#faq", label: "Tanya jawab" },
+      { href: "/peta", label: "Peta Kos" },
     ],
   },
   {

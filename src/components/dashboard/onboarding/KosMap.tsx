@@ -3,18 +3,26 @@
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap, Marker } from "leaflet";
-import { Loader2, LocateFixed, Search } from "lucide-react";
-import { reversePlace, searchPlaces, type Place, type SearchResult } from "@/lib/geocode";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Loader2, LocateFixed, Search } from "lucide-react";
+import { reversePlace, searchPlaces, snapToNearestBuilding, type Place, type SearchResult } from "@/lib/geocode";
 
 export type PickedPlace = { lat: number; lng: number; street: string; region: string };
 
-type PinOptions = { lookup: boolean; from?: Place; accuracy?: number };
+type PinOptions = { lookup: boolean; from?: Place; accuracy?: number; keepAddress?: boolean };
 type Status = "idle" | "loading" | "empty" | "error";
-const INDONESIA: [number, number] = [-2.5, 118];
+// Fokus awal di Surabaya (kota yang sedang diuji). Peta sengaja tidak dikunci:
+// masih bisa digeser ke kota lain. Zoom awal >= 8 juga mengaktifkan bias
+// pencarian alamat di sekitar titik tengah peta.
+const SURABAYA: [number, number] = [-7.2575, 112.7521];
+const SURABAYA_ZOOM = 12;
 const DEBOUNCE_MS = 350;
-const GPS_ACCURACY_WARNING_METERS = 100;
+// Titik GPS selalu dipasang (mirip Grab/Gojek). Bila akurasinya buruk —
+// umumnya pada laptop/PC yang menebak dari IP/Wi-Fi — alamat lama sengaja
+// tidak ditimpa sampai pin digeser ke bangunan kos.
+const GPS_MAX_ACCEPTED_ACCURACY_METERS = 50;
 const GPS_TARGET_ACCURACY_METERS = 20;
 const GPS_SAMPLE_WINDOW_MS = 12000;
+const FINE_NUDGE_METERS = 3;
 const LISTBOX_ID = "kos-map-suggestions";
 const pinHtml =
   '<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;background:#2f5bdc;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 6px rgba(28,37,65,.35)"></div>';
@@ -34,8 +42,10 @@ export function KosMap({
   const pickRef = useRef(onPick);
   const placePin = useRef<(lat: number, lng: number, options: PinOptions) => Promise<void>>(async () => {});
   const reverseSeq = useRef(0);
+  const nudgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cache = useRef(new Map<string, SearchResult>());
   const skipNextSearch = useRef(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Place[]>([]);
@@ -46,6 +56,12 @@ export function KosMap({
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [messageTone, setMessageTone] = useState<"default" | "warning">("default");
+
+  function notify(text: string | null, tone: "default" | "warning" = "default") {
+    setMessage(text);
+    setMessageTone(tone);
+  }
 
   useEffect(() => {
     pickRef.current = onPick;
@@ -61,8 +77,11 @@ export function KosMap({
         if (cancelled || !containerRef.current) return;
 
         const start: [number, number] =
-          latitude != null && longitude != null ? [latitude, longitude] : INDONESIA;
-        map = L.map(containerRef.current, { scrollWheelZoom: false }).setView(start, latitude != null ? 19 : 5);
+          latitude != null && longitude != null ? [latitude, longitude] : SURABAYA;
+        map = L.map(containerRef.current, { scrollWheelZoom: false }).setView(
+          start,
+          latitude != null ? 19 : SURABAYA_ZOOM,
+        );
         mapRef.current = map;
         L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
@@ -70,7 +89,7 @@ export function KosMap({
         }).addTo(map);
         const icon = L.divIcon({ className: "", html: pinHtml, iconSize: [30, 30], iconAnchor: [15, 30] });
 
-        placePin.current = async (lat, lng, { lookup, from, accuracy }) => {
+        placePin.current = async (lat, lng, { lookup, from, accuracy, keepAddress }) => {
           if (!map) return;
           if (markerRef.current) markerRef.current.setLatLng([lat, lng]);
           else {
@@ -89,10 +108,18 @@ export function KosMap({
           map.setView([lat, lng], Math.max(map.getZoom(), 19));
 
           let found = { street: from?.street ?? "", region: from?.region ?? "", hasRtRw: from?.hasRtRw ?? false };
+          const report = (place: { street: string; region: string }) => {
+            pickRef.current({
+              lat,
+              lng,
+              street: keepAddress ? "" : place.street,
+              region: keepAddress ? "" : place.region,
+            });
+          };
           if (lookup) {
             const sequence = ++reverseSeq.current;
             setBusy(true);
-            pickRef.current({ lat, lng, street: found.street, region: found.region });
+            report(found);
             let addressError: string | null = null;
             try {
               const place = await reversePlace(lat, lng);
@@ -108,12 +135,14 @@ export function KosMap({
 
             if (sequence !== reverseSeq.current) return;
             if (accuracy != null) {
-              const accuracyMessage = accuracy > GPS_ACCURACY_WARNING_METERS
-                ? `Akurasi GPS perangkat sekitar ±${Math.round(accuracy)} m. Geser pin langsung ke bangunan kos agar titik lebih tepat.`
-                : `Akurasi GPS perangkat sekitar ±${Math.round(accuracy)} m. Pastikan pin sudah tepat pada bangunan kos.`;
-              setMessage([addressError, accuracyMessage].filter(Boolean).join(" "));
+              const accuracyMessage = keepAddress
+                ? `Titik GPS perkiraan ±${Math.round(accuracy)} m sudah dipasang. Geser pin ke bangunan kos; alamat akan diperbarui setelah pin digeser.`
+                : accuracy > GPS_TARGET_ACCURACY_METERS
+                  ? `Akurasi GPS perangkat sekitar ±${Math.round(accuracy)} m. Geser pin langsung ke bangunan kos agar titik lebih tepat.`
+                  : `Akurasi GPS perangkat sekitar ±${Math.round(accuracy)} m. Pastikan pin sudah tepat pada bangunan kos.`;
+              notify([addressError, accuracyMessage].filter(Boolean).join(" "), keepAddress ? "warning" : "default");
             } else {
-              setMessage(
+              notify(
                 addressError
                   ? `${addressError} Geser pin atau isi alamat manual.`
                   : found.hasRtRw
@@ -123,7 +152,7 @@ export function KosMap({
             }
           }
 
-          if (lookup || from) pickRef.current({ lat, lng, street: found.street, region: found.region });
+          if (lookup || from) report(found);
         };
 
         if (latitude != null && longitude != null) {
@@ -133,12 +162,13 @@ export function KosMap({
           void placePin.current(event.latlng.lat, event.latlng.lng, { lookup: true });
         });
       } catch {
-        if (!cancelled) setMessage("Peta gagal dimuat. Periksa koneksi internet, lalu muat ulang halaman.");
+        if (!cancelled) notify("Peta gagal dimuat. Periksa koneksi internet, lalu muat ulang halaman.");
       }
     })();
 
     return () => {
       cancelled = true;
+      if (nudgeTimerRef.current) clearTimeout(nudgeTimerRef.current);
       map?.remove();
       mapRef.current = null;
       markerRef.current = null;
@@ -200,51 +230,89 @@ export function KosMap({
     setOpen(false);
     setResults([]);
     setStatus("idle");
-    setMessage(null);
+    notify(null);
     void placePin.current(place.lat, place.lng, { lookup: true, from: place });
   }
 
   function locateMe() {
     if (!("geolocation" in navigator)) {
-      setMessage("Peramban tidak mendukung lokasi. Cari alamat atau klik peta untuk memilih titik.");
+      notify("Peramban tidak mendukung lokasi. Cari alamat atau klik peta untuk memilih titik.");
       return;
     }
     setLocating(true);
-    setMessage("Mencari sinyal GPS terbaik hingga 12 detik. Pastikan izin lokasi aktif dan perangkat berada di area terbuka.");
+    notify("Mencari sinyal GPS hingga 12 detik. Titik akan langsung dipasang; bila akurasi buruk, geser pin ke bangunan kos.");
 
     let bestPosition: GeolocationPosition | null = null;
     let watchId: number | null = null;
     let finished = false;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
-    const finish = (error?: GeolocationPositionError) => {
-        if (finished) return;
-        finished = true;
-        if (timeoutId) clearTimeout(timeoutId);
-        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    const finish = async (error?: GeolocationPositionError) => {
+      if (finished) return;
+      finished = true;
+      if (timeoutId) clearTimeout(timeoutId);
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+
+      if (!bestPosition) {
         setLocating(false);
-
-        if (bestPosition) {
-          void placePin.current(bestPosition.coords.latitude, bestPosition.coords.longitude, {
-            lookup: true,
-            accuracy: bestPosition.coords.accuracy,
-          });
-          return;
-        }
-
-        setMessage(
+        notify(
           error?.code === 1
             ? "Izin lokasi ditolak. Aktifkan izin lokasi peramban, atau klik titik kos langsung di peta."
             : error?.code === 2
               ? "Posisi GPS tidak tersedia. Periksa layanan lokasi perangkat, atau klik titik kos langsung di peta."
               : "GPS tidak mendapatkan posisi. Coba lagi di area terbuka atau klik titik kos langsung di peta.",
         );
+        return;
+      }
+
+      const accuracy = bestPosition.coords.accuracy;
+      if (accuracy > GPS_MAX_ACCEPTED_ACCURACY_METERS) {
+        // Sama seperti Grab/Gojek: titik langsung dipasang. Karena tebakan
+        // laptop/Wi-Fi bisa meleset, alamat lama tidak ikut ditimpa dan snap
+        // ke bangunan sengaja dilewati (risiko salah bangunan terlalu besar).
+        setLocating(false);
+        void placePin.current(bestPosition.coords.latitude, bestPosition.coords.longitude, {
+          lookup: true,
+          accuracy,
+          keepAddress: true,
+        });
+        notify(
+          `Titik GPS perkiraan ±${Math.round(accuracy)} m sudah dipasang. Geser pin biru tepat ke bangunan kos; alamat akan diperbarui setelah pin digeser.`,
+          "warning",
+        );
+        return;
+      }
+
+      // GPS cukup baik: coba tempel ke tengah bangunan terdekat via Overpass OSM.
+      notify("Menyelaraskan titik ke bangunan terdekat...");
+      let lat = bestPosition.coords.latitude;
+      let lng = bestPosition.coords.longitude;
+      let snapNote = "";
+      try {
+        const snapped = await snapToNearestBuilding(lat, lng);
+        if (snapped) {
+          lat = snapped.lat;
+          lng = snapped.lng;
+          snapNote = ` Titik disesuaikan ke bangunan terdekat (${Math.round(snapped.distanceMeters)} m).`;
+        }
+      } catch {
+        // Snap gagal tidak boleh menggagalkan pemasangan pin.
+      }
+      setLocating(false);
+      void placePin.current(lat, lng, { lookup: true, accuracy });
+      notify(
+        `Akurasi GPS ±${Math.round(accuracy)} m.${snapNote || " Titik GPS dipakai apa adanya."} Geser pin bila belum tepat.`,
+      );
     };
 
     watchId = navigator.geolocation.watchPosition(
         (position) => {
+          if (finished) return;
           if (!bestPosition || position.coords.accuracy < bestPosition.coords.accuracy) {
             bestPosition = position;
+            notify(
+              `Mencari sinyal GPS... akurasi saat ini ±${Math.round(position.coords.accuracy)} m`,
+            );
           }
           if (position.coords.accuracy <= GPS_TARGET_ACCURACY_METERS) finish();
         },
@@ -256,6 +324,24 @@ export function KosMap({
         return;
     }
     timeoutId = setTimeout(() => finish(), GPS_SAMPLE_WINDOW_MS);
+  }
+
+  function nudgePin(northMeters: number, eastMeters: number) {
+    const marker = markerRef.current;
+    if (!marker) return;
+    const current = marker.getLatLng();
+    const lat = current.lat + northMeters / 111320;
+    const lng = current.lng + eastMeters / (111320 * Math.cos((current.lat * Math.PI) / 180));
+    marker.setLatLng([lat, lng]);
+    mapRef.current?.setView([lat, lng], Math.max(mapRef.current.getZoom(), 19));
+
+    // Koordinat langsung tersinkron; alamat menyusul setelah reverse geocode.
+    // Reverse sengaja didebounce agar Nominatim tidak dipanggil terus-menerus.
+    pickRef.current({ lat, lng, street: "", region: "" });
+    if (nudgeTimerRef.current) clearTimeout(nudgeTimerRef.current);
+    nudgeTimerRef.current = setTimeout(() => {
+      void placePin.current(lat, lng, { lookup: true });
+    }, 500);
   }
 
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -299,6 +385,7 @@ export function KosMap({
               aria-controls={LISTBOX_ID}
               aria-autocomplete="list"
               aria-activedescendant={active >= 0 ? `${LISTBOX_ID}-${active}` : undefined}
+              ref={searchInputRef}
               aria-label="Cari lokasi kos"
               autoComplete="off"
               value={query}
@@ -392,14 +479,70 @@ export function KosMap({
         )}
       </div>
 
+      <div className="flex items-center justify-between gap-2 border-t border-gray-200 px-3 py-2">
+        <span className="text-xs font-medium text-gray-700">Geser halus pin ({FINE_NUDGE_METERS} m)</span>
+        <div className="grid grid-cols-3 gap-0.5" aria-label="Geser pin kecil">
+          <span />
+          <button
+            type="button"
+            onClick={() => nudgePin(FINE_NUDGE_METERS, 0)}
+            disabled={latitude == null || longitude == null}
+            aria-label="Geser pin ke utara"
+            className="flex size-7 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ArrowUp className="size-3.5" />
+          </button>
+          <span />
+          <button
+            type="button"
+            onClick={() => nudgePin(0, -FINE_NUDGE_METERS)}
+            disabled={latitude == null || longitude == null}
+            aria-label="Geser pin ke barat"
+            className="flex size-7 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ArrowLeft className="size-3.5" />
+          </button>
+          <span className="flex items-center justify-center text-[10px] text-gray-500">pin</span>
+          <button
+            type="button"
+            onClick={() => nudgePin(0, FINE_NUDGE_METERS)}
+            disabled={latitude == null || longitude == null}
+            aria-label="Geser pin ke timur"
+            className="flex size-7 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ArrowRight className="size-3.5" />
+          </button>
+          <span />
+          <button
+            type="button"
+            onClick={() => nudgePin(-FINE_NUDGE_METERS, 0)}
+            disabled={latitude == null || longitude == null}
+            aria-label="Geser pin ke selatan"
+            className="flex size-7 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ArrowDown className="size-3.5" />
+          </button>
+          <span />
+        </div>
+      </div>
+
       <div className="px-3 py-2">
-        <p aria-live="polite" className="min-h-5 text-xs text-gray-700">
+        <p
+          aria-live="polite"
+          className={`min-h-5 text-xs ${
+            messageTone === "warning"
+              ? "rounded-lg bg-amber-50 px-2 py-1.5 font-medium text-amber-800"
+              : "text-gray-700"
+          }`}
+        >
           {message ??
             (latitude != null
               ? "Geser pin untuk menyesuaikan titik lokasi kos."
               : "Cari lokasi, gunakan GPS, atau klik langsung pada peta. Geser pin tepat ke bangunan kos.")}
         </p>
-        <p className="mt-1 text-[11px] text-gray-600">Peta © kontributor OpenStreetMap; pencarian lokasi oleh Photon.</p>
+        <p className="mt-1 text-[11px] text-gray-600">
+          Peta © kontributor OpenStreetMap; pencarian oleh Photon, detail alamat oleh Nominatim.
+        </p>
       </div>
     </div>
   );

@@ -34,20 +34,28 @@ export default async function WebsiteBuilderPage() {
     tenant = allTenants[0];
   }
 
-  // 2. Ambil data page sections
+  // 2. Ambil data page sections sesuai urutan yang tersimpan
   const { data: sections } = await supabase
     .from("page_sections")
     .select("*")
-    .eq("tenant_id", tenant.id);
+    .eq("tenant_id", tenant.id)
+    .order("order_index", { ascending: true });
 
   const heroData = sections?.find((s) => s.section_type === "hero")?.content;
   const featuresData = sections?.find((s) => s.section_type === "features")?.content;
   const galleryData = sections?.find((s) => s.section_type === "gallery")?.content;
+  const layoutOrder = sections?.length ? sections.map((s) => s.section_type) : null;
 
   return (
     // Container dibuat p-0 agar panel builder bisa mengambil full lebar dan tinggi sisa
     <div className="w-full h-full bg-white">
-      <BuilderForm tenant={tenant} heroData={heroData} featuresData={featuresData} galleryData={galleryData} />
+      <BuilderForm
+        tenant={tenant}
+        heroData={heroData}
+        featuresData={featuresData}
+        galleryData={galleryData}
+        layoutOrder={layoutOrder}
+      />
     </div>
   );
 }

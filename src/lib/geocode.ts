@@ -1,5 +1,10 @@
 const PHOTON = "https://photon.komoot.io";
+const NOMINATIM = "https://nominatim.openstreetmap.org";
+const OVERPASS = "https://overpass-api.de/api/interpreter";
 const INDONESIA_BBOX = "95,-11.2,141.1,6.2";
+// Snap hanya bila bangunan benar-benar dekat. Kalau GPS meleset lebih jauh
+// dari ini, titik asli tetap dipakai agar tidak salah menempel ke bangunan lain.
+const MAX_SNAP_DISTANCE_METERS = 25;
 
 export type Place = {
   lat: number;
@@ -176,10 +181,106 @@ export async function searchPlaces(query: string, options: SearchOptions = {}): 
   return { places: places.slice(0, 5), usedQuery };
 }
 
-export async function reversePlace(lat: number, lng: number, signal?: AbortSignal) {
-  const params = new URLSearchParams({ lat: String(lat), lon: String(lng), limit: "1" });
-  const response = await fetch(`${PHOTON}/reverse?${params}`, { signal });
+function haversineMeters(aLat: number, aLng: number, bLat: number, bLng: number) {
+  const toRad = (value: number) => (value * Math.PI) / 180;
+  const dLat = toRad(bLat - aLat);
+  const dLng = toRad(bLng - aLng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/**
+ * Alamat dari titik memakai Nominatim zoom 18, bukan Photon, supaya nama jalan
+ * dan nomor rumah lebih rinci. Tetap gratis dan tanpa API key.
+ */
+export async function reversePlace(lat: number, lng: number, signal?: AbortSignal): Promise<Place | null> {
+  const params = new URLSearchParams({
+    format: "jsonv2",
+    lat: String(lat),
+    lon: String(lng),
+    zoom: "18",
+    addressdetails: "1",
+    "accept-language": "id-ID,id;q=0.9,en;q=0.8",
+  });
+  const response = await fetch(`${NOMINATIM}/reverse?${params}`, { signal });
   if (!response.ok) throw new Error(`Alamat pada titik peta gagal dimuat (${response.status}).`);
-  const data = (await response.json()) as { features?: PhotonFeature[] };
-  return data.features?.[0] ? toPlace(data.features[0]) : null;
+
+  const data = (await response.json()) as {
+    display_name?: string;
+    address?: Record<string, string | undefined>;
+  };
+  const address = data.address ?? {};
+  const road = address.road ?? address.pedestrian ?? address.footway ?? address.residential;
+  const units = extractRtRw([address.name, road, data.display_name ?? ""]);
+  const street = [...[road, address.house_number].filter(Boolean), ...units].join(", ");
+  const regionValues = unique([
+    address.suburb,
+    address.neighbourhood,
+    address.city_district,
+    address.city ?? address.town ?? address.village,
+    address.county,
+    address.state,
+    address.postcode,
+  ]);
+  const title =
+    [street.split(",")[0], regionValues[0], data.display_name?.split(",")[0]].find((value) => value?.trim())?.trim() ??
+    "";
+  if (!title) return null;
+
+  return {
+    lat,
+    lng,
+    title,
+    subtitle: regionValues.filter((value) => value.toLowerCase() !== title.toLowerCase()).join(", "),
+    street,
+    region: regionValues.join(", "),
+    hasRtRw: units.length > 0,
+  };
+}
+
+/**
+ * Menempelkan titik ke tengah bangunan terdekat bila jaraknya masih sangat
+ * dekat. Memakai Overpass API (data OpenStreetMap) — GRATIS, tanpa API key.
+ * Gagal atau tidak ada bangunan dekat → mengembalikan null, titik tidak diubah.
+ */
+export async function snapToNearestBuilding(
+  lat: number,
+  lng: number,
+): Promise<{ lat: number; lng: number; distanceMeters: number } | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const query = `[out:json][timeout:7];way(around:40,${lat},${lng})["building"];out center 8;`;
+    const response = await fetch(OVERPASS, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+      body: new URLSearchParams({ data: query }),
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+
+    const data = (await response.json()) as {
+      elements?: { center?: { lat: number; lon: number }; lat?: number; lon?: number }[];
+    };
+    let best: { lat: number; lng: number; distanceMeters: number } | null = null;
+    for (const element of data.elements ?? []) {
+      const point =
+        element.center ??
+        (typeof element.lat === "number" && typeof element.lon === "number"
+          ? { lat: element.lat, lon: element.lon }
+          : null);
+      if (!point) continue;
+      const distanceMeters = haversineMeters(lat, lng, point.lat, point.lon);
+      if (distanceMeters <= MAX_SNAP_DISTANCE_METERS && (!best || distanceMeters < best.distanceMeters)) {
+        best = { lat: point.lat, lng: point.lon, distanceMeters };
+      }
+    }
+    return best;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }

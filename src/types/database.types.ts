@@ -409,6 +409,8 @@ export type Database = {
           sku_document_path: string | null
           landmark: string | null
           latitude: number | null
+          location_accuracy: number | null
+          location_updated_at: string | null
           longitude: number | null
           facilities: Json | null
           rules: Json | null
@@ -430,6 +432,8 @@ export type Database = {
           sku_document_path?: string | null
           landmark?: string | null
           latitude?: number | null
+          location_accuracy?: number | null
+          location_updated_at?: string | null
           longitude?: number | null
           facilities?: Json | null
           rules?: Json | null
@@ -451,6 +455,8 @@ export type Database = {
           sku_document_path?: string | null
           landmark?: string | null
           latitude?: number | null
+          location_accuracy?: number | null
+          location_updated_at?: string | null
           longitude?: number | null
           facilities?: Json | null
           rules?: Json | null

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { saveWebsiteSettings } from "@/app/(dashboard)/dashboard/website-builder/actions";
 import { 
   Loader2, Save, LayoutTemplate, Type, Palette, 
-  MonitorSmartphone, CheckCircle2, GripVertical, Image as ImageIcon, BedDouble
+  CheckCircle2, GripVertical, Image as ImageIcon, BedDouble, ExternalLink
 } from "lucide-react";
 import { 
   DndContext, 
@@ -74,31 +74,91 @@ function SortableSectionItem({
   );
 }
 
+// Urutan awal saat kos belum punya susunan tersimpan. Blok yang tersimpan
+// tetap diutamakan, blok yang belum ada ditambahkan di akhir.
+const DEFAULT_SECTIONS = [
+  { id: 'hero', title: 'Teks Pembuka (Hero)', icon: Type },
+  { id: 'rooms', title: 'Daftar Kamar (Otomatis)', icon: BedDouble },
+  { id: 'features', title: 'Fasilitas & Keunggulan', icon: CheckCircle2 },
+  { id: 'gallery', title: 'Galeri Foto', icon: ImageIcon },
+];
+
+const LEFT_TABS = [
+  { id: 'theme', label: 'Tema', icon: Palette },
+  { id: 'hero', label: 'Hero', icon: Type },
+  { id: 'features', label: 'Fasilitas', icon: CheckCircle2 },
+  { id: 'rooms', label: 'Kamar', icon: BedDouble },
+];
+
+const RIGHT_TABS = [
+  { id: 'gallery', label: 'Galeri', icon: ImageIcon },
+  { id: 'layout', label: 'Susunan Layout', icon: GripVertical },
+];
+
+const TAB_TITLES: Record<string, string> = {
+  theme: 'Pengaturan Tema & Template',
+  hero: 'Pengaturan Hero Section',
+  features: 'Pengaturan Fasilitas',
+  rooms: 'Pengaturan Daftar Kamar',
+  gallery: 'Pengaturan Galeri',
+  layout: 'Susunan Layout',
+};
+
 export function BuilderForm({ 
   tenant, 
   heroData,
   featuresData,
-  galleryData
+  galleryData,
+  layoutOrder
 }: {
   tenant: any;
   heroData: any;
   featuresData: any;
   galleryData?: any;
+  layoutOrder?: string[] | null;
 }) {
+  // Satu URL yang dipakai panel tengah maupun tab baru, supaya isinya identik.
+  const previewUrl = `/kos/${tenant.subdomain}`;
+
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-  
+  const [syncStatus, setSyncStatus] = useState<"idle" | "editing" | "saving" | "synced" | "error">("idle");
+
+  // Preview memakai dua iframe. Yang sedang tampil tidak pernah diganti src-nya;
+  // halaman baru dimuat di iframe tersembunyi, lalu ditukar setelah siap.
+  // Ini menghilangkan layar putih saat autosave / render ulang.
+  const [currentFrame, setCurrentFrame] = useState(() => ({ id: 0, url: `${previewUrl}?preview=0` }));
+  const [incomingFrame, setIncomingFrame] = useState<{ id: number; url: string } | null>(null);
+  const frameIdRef = useRef(0);
+  const frameRefs = useRef<Map<number, HTMLIFrameElement>>(new Map());
+
   const theme = tenant.theme || { primaryColor: "#2f5bdc", fontFamily: "Inter" };
   const features = featuresData?.items || [];
 
-  // State untuk Drag and Drop Layout
-  const [sections, setSections] = useState([
-    { id: 'hero', title: 'Teks Pembuka (Hero)', icon: Type },
-    { id: 'features', title: 'Fasilitas & Keunggulan', icon: CheckCircle2 },
-    { id: 'rooms', title: 'Daftar Kamar (Otomatis)', icon: BedDouble },
-    { id: 'gallery', title: 'Galeri Foto', icon: ImageIcon },
-  ]);
+  // State untuk Drag and Drop Layout: urutan tersimpan jadi acuan, sisanya dari default.
+  const [sections, setSections] = useState(() => {
+    const saved = (layoutOrder ?? []).filter((id) => DEFAULT_SECTIONS.some((s) => s.id === id));
+    const ordered = saved
+      .map((id) => DEFAULT_SECTIONS.find((s) => s.id === id)!)
+      .map((s) => ({ ...s }));
+    const missing = DEFAULT_SECTIONS.filter((s) => !saved.includes(s.id)).map((s) => ({ ...s }));
+    return [...ordered, ...missing];
+  });
+
+  // Ref untuk auto-save real-time: form, urutan terbaru, dan antrean penyimpanan.
+  const formRef = useRef<HTMLFormElement>(null);
+  const objectUrlsRef = useRef<Map<string, string>>(new Map());
+  const sectionsRef = useRef(sections);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+  // Edit dari preview tidak perlu me-reload iframe (karet/text cursor bisa hilang).
+  const skipPreviewRefreshRef = useRef(false);
+  const [galleryUrls, setGalleryUrls] = useState<string[]>(() => {
+    const images = (galleryData as { images?: Array<{ url?: unknown }> } | null | undefined)?.images;
+    return (images ?? [])
+      .map((image) => image?.url)
+      .filter((url: unknown): url is string => typeof url === "string" && url.length > 0);
+  });
 
   // Fix Hydration mismatch
   const [isMounted, setIsMounted] = useState(false);
@@ -106,8 +166,9 @@ export function BuilderForm({
     setIsMounted(true);
   }, []);
   
-  // State untuk tab aktif (Theme atau Section ID tertentu)
-  const [activeTab, setActiveTab] = useState<string>('theme');
+  // Tab kiri dan kanan berdiri sendiri agar kedua panel bisa dipakai bersamaan.
+  const [leftTab, setLeftTab] = useState<string>('theme');
+  const [rightTab, setRightTab] = useState<string>('gallery');
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -116,144 +177,288 @@ export function BuilderForm({
     })
   );
 
+  function openSection(id: string) {
+    if (id === 'gallery' || id === 'layout') {
+      setRightTab(id);
+    } else {
+      setLeftTab(id);
+    }
+  }
+
+  // Halaman baru dimuat di iframe tersembunyi. Iframe yang tampil tidak pernah
+  // di-remount, jadi tidak ada kilatan putih saat autosave.
+  const requestPreviewRefresh = useCallback(() => {
+    const id = ++frameIdRef.current;
+    setIncomingFrame({ id, url: `${previewUrl}?preview=${id}` });
+  }, [previewUrl]);
+
+  // Simpan otomatis setelah berhenti mengetik / menggeser blok, lalu refresh preview.
+  // Antrean promise memastikan penyimpanan berurutan tanpa referensi silang.
+  const runSave = useCallback(async (silent: boolean) => {
+    const task = saveChainRef.current.then(async () => {
+      const form = formRef.current;
+      if (!form) return;
+
+      setSyncStatus("saving");
+      const formData = new FormData(form);
+      formData.append("layoutOrder", sectionsRef.current.map((s) => s.id).join(","));
+
+      try {
+        const result = await saveWebsiteSettings(formData);
+        if (result?.error) {
+          setSyncStatus("error");
+          setMessage({ type: "error", text: result.error });
+        } else if (result?.success) {
+          setSyncStatus("synced");
+          if ("galleryUrls" in result && Array.isArray(result.galleryUrls)) {
+            setGalleryUrls(result.galleryUrls);
+          }
+          // Foto sudah terunggah, kosongkan input agar tidak diunggah ulang.
+          form.querySelectorAll<HTMLInputElement>('input[type="file"]').forEach((input) => {
+            input.value = "";
+          });
+          if (!silent) setMessage({ type: "success", text: result.success });
+          if (skipPreviewRefreshRef.current) {
+            skipPreviewRefreshRef.current = false;
+          } else {
+            requestPreviewRefresh();
+          }
+        }
+      } catch (err) {
+        setSyncStatus("error");
+        setMessage({ type: "error", text: "Terjadi kesalahan jaringan." });
+      }
+    });
+    saveChainRef.current = task.catch(() => {});
+    await task;
+  }, [requestPreviewRefresh]);
+
+  const scheduleSave = useCallback((silent: boolean) => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      void runSave(silent);
+    }, 350);
+  }, [runSave]);
+
+  // Dipasang langsung di setiap field agar perubahan selalu tertangkap.
+  const handleFieldChange = useCallback(() => {
+    setSyncStatus("editing");
+    scheduleSave(true);
+  }, [scheduleSave]);
+
+  // Preview berubah seketika saat mengetik, tanpa menunggu autosave selesai.
+  const postLive = useCallback((message: Record<string, unknown>) => {
+    frameRefs.current.forEach((frame) => {
+      frame.contentWindow?.postMessage(message, window.location.origin);
+    });
+  }, []);
+
+  const attachFrameRef = useCallback(
+    (id: number) => (node: HTMLIFrameElement | null) => {
+      if (node) frameRefs.current.set(id, node);
+      else frameRefs.current.delete(id);
+    },
+    [],
+  );
+
+  // Iframe baru harus langsung menampilkan draft terbaru, bukan hanya data database.
+  const resendLiveValues = useCallback((frame: HTMLIFrameElement) => {
+    const form = formRef.current;
+    const target = frame.contentWindow;
+    if (!form || !target) return;
+
+    const data = new FormData(form);
+    data.forEach((value, field) => {
+      if (typeof value !== "string" || field.startsWith("existingGalleryUrl")) return;
+      target.postMessage(
+        { type: "builder-preview-live-text", field, value },
+        window.location.origin,
+      );
+    });
+    objectUrlsRef.current.forEach((url, key) => {
+      target.postMessage(
+        { type: "builder-preview-live-image", key, url },
+        window.location.origin,
+      );
+    });
+  }, []);
+
+  function handleIncomingLoad(id: number) {
+    if (!incomingFrame || incomingFrame.id !== id) return;
+    const frame = frameRefs.current.get(id);
+    if (frame) resendLiveValues(frame);
+    setCurrentFrame(incomingFrame);
+    setIncomingFrame(null);
+  }
+
+  function handleLiveInput(event: React.FormEvent<HTMLFormElement>) {
+    const target = event.target;
+    if (
+      !(target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement)
+    ) return;
+    const field = target.name;
+    if (!field || field.startsWith("existingGalleryUrl") || target.type === "file") return;
+    postLive({ type: "builder-preview-live-text", field, value: target.value });
+  }
+
+  function handleGalleryFile(index: number, file: File | null) {
+    const key = `galleryImage${index}`;
+    const previous = objectUrlsRef.current.get(key);
+    if (previous) URL.revokeObjectURL(previous);
+    if (file && file.size > 0) {
+      const url = URL.createObjectURL(file);
+      objectUrlsRef.current.set(key, url);
+      postLive({ type: "builder-preview-live-image", key, url });
+    } else {
+      objectUrlsRef.current.delete(key);
+    }
+  }
+
+  useEffect(() => {
+    function onMessage(event: MessageEvent) {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string; field?: string; value?: string } | null;
+      if (data?.type !== "builder-preview-edit" || !data.field) return;
+
+      const input = formRef.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+        `[name="${data.field}"]`,
+      );
+      if (!input) return;
+      input.value = data.value ?? "";
+      // Perubahan berasal dari preview, jadi jangan reload iframe saat simpan.
+      skipPreviewRefreshRef.current = true;
+      handleFieldChange();
+    }
+
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [handleFieldChange]);
+
+  useEffect(() => {
+    sectionsRef.current = sections;
+  }, [sections]);
+
+  useEffect(() => {
+    const objectUrls = objectUrlsRef.current;
+    const saveTimer = saveTimerRef;
+    return () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, []);
+
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     
     if (over && active.id !== over.id) {
-      setSections((items) => {
-        const oldIndex = items.findIndex((item) => item.id === active.id);
-        const newIndex = items.findIndex((item) => item.id === over.id);
-        return arrayMove(items, oldIndex, newIndex);
-      });
+      const oldIndex = sections.findIndex((item) => item.id === active.id);
+      const newIndex = sections.findIndex((item) => item.id === over.id);
+      const next = arrayMove(sections, oldIndex, newIndex);
+      setSections(next);
+      setSyncStatus("editing");
+      scheduleSave(true);
     }
   }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
     setLoading(true);
     setMessage(null);
-    
-    const formData = new FormData(e.currentTarget);
-    // Tambahkan urutan layout ke formData
-    const layoutOrder = sections.map(s => s.id).join(',');
-    formData.append("layoutOrder", layoutOrder);
-
-    try {
-      const result = await saveWebsiteSettings(formData);
-      if (result?.error) {
-        setMessage({ type: "error", text: result.error });
-      } else if (result?.success) {
-        setMessage({ type: "success", text: result.success });
-        setRefreshKey(prev => prev + 1);
-      }
-    } catch (err) {
-      setMessage({ type: "error", text: "Terjadi kesalahan jaringan." });
-    } finally {
-      setLoading(false);
-    }
+    await runSave(false);
+    setLoading(false);
   }
 
   return (
-    <div className="flex flex-col lg:flex-row h-[calc(100vh-5rem)]">
+    <form
+      id="builder-form"
+      ref={formRef}
+      onInput={handleLiveInput}
+      onSubmit={handleSubmit}
+      className="flex flex-col lg:h-[calc(100vh-5rem)] lg:flex-row"
+    >
       
-      {/* Kiri: Editor Sidebar */}
-      <div className="w-full lg:w-1/3 border-r border-gray-200 bg-gray-50 flex flex-col min-w-[320px]">
-        <div className="p-5 border-b border-gray-200 bg-white sticky top-0 z-10">
-          <h1 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-            <LayoutTemplate className="w-5 h-5 text-primary" />
-            Website Builder
-          </h1>
-          <p className="text-xs text-gray-500 mt-1">Kustomisasi dinamis (Drag & Drop)</p>
-        </div>
-
-        <div className="flex-1 overflow-y-auto">
-          {message && (
-            <div className={`m-4 p-3 rounded-lg text-sm font-medium ${message.type === "success" ? "bg-green-50 text-green-700 border border-green-200" : "bg-red-50 text-red-700 border border-red-200"}`}>
-              {message.text}
-            </div>
-          )}
-
-          {/* Pengaturan Tema Global */}
-          <div className="p-4 mb-2">
-            <h2 className="text-xs font-bold text-gray-500 tracking-wider uppercase mb-3">Pengaturan Global</h2>
-            <div 
-              className={`p-3 rounded-lg border cursor-pointer transition-colors flex items-center gap-3 ${activeTab === 'theme' ? 'border-primary bg-indigo-50/50 text-primary' : 'border-gray-200 bg-white hover:border-gray-300 text-gray-700'}`}
-              onClick={() => setActiveTab('theme')}
+      {/* KIRI: Pengaturan tema dan teks */}
+      <div className="flex w-full min-w-0 flex-col border-b border-gray-200 bg-gray-50 lg:w-1/4 lg:border-b-0 lg:border-r">
+        <div className="sticky top-0 z-10 border-b border-gray-200 bg-white p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="flex items-center gap-2 text-base font-bold text-gray-900">
+              <LayoutTemplate className="w-5 h-5 text-primary" />
+              Website Builder
+            </h1>
+            <span
+              className={`flex items-center gap-1.5 rounded-full px-2 py-1 text-[10px] font-semibold ${
+                syncStatus === "saving" || syncStatus === "editing"
+                  ? "bg-amber-50 text-amber-700"
+                  : syncStatus === "error"
+                    ? "bg-red-50 text-red-700"
+                    : "bg-green-50 text-green-700"
+              }`}
             >
-              <Palette className="w-4 h-4" />
-              <span className="text-sm font-medium">Tema Visual</span>
-            </div>
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  syncStatus === "saving" || syncStatus === "editing"
+                    ? "animate-pulse bg-amber-500"
+                    : syncStatus === "error"
+                      ? "bg-red-500"
+                      : "bg-green-500"
+                }`}
+              />
+              {syncStatus === "saving"
+                ? "Menyimpan..."
+                : syncStatus === "editing"
+                  ? "Ada perubahan"
+                  : syncStatus === "error"
+                    ? "Gagal simpan"
+                    : "Tersinkron"}
+            </span>
           </div>
+          <p className="mt-1 text-[11px] text-gray-500">Atur tema dan konten website kos Anda.</p>
+        </div>
 
-          {/* Susunan Blok (Drag and Drop) */}
-          <div className="p-4 border-t border-gray-200">
-            <h2 className="text-xs font-bold text-gray-500 tracking-wider uppercase mb-3">Susunan Layout</h2>
-            {isMounted ? (
-              <DndContext 
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleDragEnd}
+        {message && (
+          <div className={`m-3 p-3 rounded-lg text-sm font-medium ${message.type === "success" ? "bg-green-50 text-green-700 border border-green-200" : "bg-red-50 text-red-700 border border-red-200"}`}>
+            {message.text}
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-1 border-b border-gray-200 bg-white px-3 pt-2">
+          {LEFT_TABS.map((tab) => {
+            const TabIcon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setLeftTab(tab.id)}
+                className={`flex items-center gap-1.5 rounded-t-lg border-b-2 px-2.5 py-2 text-xs font-semibold transition-colors ${
+                  leftTab === tab.id
+                    ? 'border-primary text-primary'
+                    : 'border-transparent text-gray-500 hover:text-gray-800'
+                }`}
               >
-                <SortableContext 
-                  items={sections.map(s => s.id)}
-                  strategy={verticalListSortingStrategy}
-                >
-                  {sections.map((section) => (
-                    <SortableSectionItem 
-                      key={section.id} 
-                      id={section.id} 
-                      title={section.title}
-                      icon={section.icon}
-                      isActive={activeTab === section.id}
-                      onClick={() => setActiveTab(section.id)}
-                    />
-                  ))}
-                </SortableContext>
-              </DndContext>
-            ) : (
-              <div className="space-y-2 opacity-50">
-                {sections.map(section => (
-                  <div key={section.id} className="p-3 bg-white border border-gray-200 rounded-xl flex items-center gap-3">
-                    <GripVertical className="w-4 h-4 text-gray-500" />
-                    <span className="text-sm font-medium">{section.title}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <p className="text-[11px] text-gray-500 mt-2 italic">*Geser icon titik-titik untuk mengubah urutan blok pada website.</p>
-          </div>
+                <TabIcon className="w-3.5 h-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
 
-        {/* Tombol Simpan */}
-        <div className="p-4 border-t border-gray-200 bg-white">
-          <button
-            form="builder-form"
-            type="submit"
-            disabled={loading}
-            className="btn btn-primary w-full"
-          >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            Simpan & Publikasikan
-          </button>
-        </div>
-      </div>
-
-      {/* Tengah: Form Editor Detail (Berdasarkan Tab Aktif) */}
-      <div className="hidden lg:flex w-1/3 border-r border-gray-200 bg-white flex-col overflow-y-auto">
-        <form id="builder-form" onSubmit={handleSubmit} className="p-6">
-          <h2 className="text-lg font-bold text-gray-900 border-b border-gray-100 pb-3 mb-6">
-            {activeTab === 'theme' && 'Pengaturan Tema & Template'}
-            {activeTab === 'hero' && 'Pengaturan Hero Section'}
-            {activeTab === 'features' && 'Pengaturan Fasilitas'}
-            {activeTab === 'rooms' && 'Pengaturan Daftar Kamar'}
-            {activeTab === 'gallery' && 'Pengaturan Galeri'}
+        <div className="flex-1 overflow-y-auto bg-white p-5">
+          <h2 className="mb-5 border-b border-gray-100 pb-3 text-sm font-bold text-gray-900">
+            {TAB_TITLES[leftTab]}
           </h2>
 
-          <div className={activeTab === 'theme' ? 'block' : 'hidden'}>
+          <div className={leftTab === 'theme' ? 'block' : 'hidden'}>
             <div className="space-y-5">
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Template Layout</label>
-                <select name="templateStyle" defaultValue={theme.templateStyle || "modern"} className="field">
+                <select name="templateStyle" defaultValue={theme.templateStyle || "modern"} className="field" onChange={handleFieldChange}>
                   <option value="modern">Modern (Tepi Melengkung, Bayangan Halus)</option>
                   <option value="minimalist">Minimalis (Garis Tegas, Bersih)</option>
                   <option value="bold">Bold (Kontras Tinggi, Elegan)</option>
@@ -267,13 +472,14 @@ export function BuilderForm({
                     name="primaryColor" 
                     defaultValue={theme.primaryColor}
                     className="w-8 h-8 rounded cursor-pointer border-0 p-0 bg-transparent"
+                    onChange={handleFieldChange}
                   />
                   <span className="text-sm text-gray-600 font-mono">{theme.primaryColor}</span>
                 </div>
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Jenis Huruf (Font)</label>
-                <select name="fontFamily" defaultValue={theme.fontFamily} className="field">
+                <select name="fontFamily" defaultValue={theme.fontFamily} className="field" onChange={handleFieldChange}>
                   <option value="Inter">Inter (Modern & Bersih)</option>
                   <option value="Plus Jakarta Sans">Plus Jakarta Sans (Elegan)</option>
                   <option value="Merriweather">Merriweather (Klasik Serif)</option>
@@ -282,49 +488,49 @@ export function BuilderForm({
             </div>
           </div>
 
-          <div className={activeTab === 'hero' ? 'block' : 'hidden'}>
-             <div className="space-y-5">
+          <div className={leftTab === 'hero' ? 'block' : 'hidden'}>
+            <div className="space-y-5">
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Judul Besar (Headline)</label>
-                <input type="text" name="heroTitle" defaultValue={heroData?.title || ""} placeholder="Kos Eksklusif Ternyaman" className="field" required />
+                <input type="text" name="heroTitle" defaultValue={heroData?.title || ""} placeholder="Kos Eksklusif Ternyaman" className="field" required onChange={handleFieldChange} />
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Sub-judul (Penjelasan)</label>
-                <textarea name="heroSubtitle" defaultValue={heroData?.subtitle || ""} placeholder="Berada di pusat kota dengan fasilitas lengkap..." rows={4} className="field resize-none" required />
+                <textarea name="heroSubtitle" defaultValue={heroData?.subtitle || ""} placeholder="Berada di pusat kota dengan fasilitas lengkap..." rows={4} className="field resize-none" required onChange={handleFieldChange} />
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Teks Tombol Aksi</label>
-                <input type="text" name="heroCtaText" defaultValue={heroData?.ctaText || "Lihat Kamar"} className="field" required />
+                <input type="text" name="heroCtaText" defaultValue={heroData?.ctaText || "Lihat Kamar"} className="field" required onChange={handleFieldChange} />
               </div>
             </div>
           </div>
 
-          <div className={activeTab === 'features' ? 'block' : 'hidden'}>
-             <div className="space-y-5">
+          <div className={leftTab === 'features' ? 'block' : 'hidden'}>
+            <div className="space-y-5">
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Keunggulan 1</label>
-                <input type="text" name="feature1Text" defaultValue={features[0]?.text || ""} placeholder="Lokasi Strategis" className="field" />
+                <input type="text" name="feature1Text" defaultValue={features[0]?.text || ""} placeholder="Lokasi Strategis" className="field" onChange={handleFieldChange} />
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Keunggulan 2</label>
-                <input type="text" name="feature2Text" defaultValue={features[1]?.text || ""} placeholder="Keamanan 24 Jam" className="field" />
+                <input type="text" name="feature2Text" defaultValue={features[1]?.text || ""} placeholder="Keamanan 24 Jam" className="field" onChange={handleFieldChange} />
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Keunggulan 3</label>
-                <input type="text" name="feature3Text" defaultValue={features[2]?.text || ""} placeholder="Kamar Mandi Dalam" className="field" />
+                <input type="text" name="feature3Text" defaultValue={features[2]?.text || ""} placeholder="Kamar Mandi Dalam" className="field" onChange={handleFieldChange} />
               </div>
             </div>
           </div>
 
-          <div className={activeTab === 'rooms' ? 'block' : 'hidden'}>
-             <div className="space-y-5">
+          <div className={leftTab === 'rooms' ? 'block' : 'hidden'}>
+            <div className="space-y-5">
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Judul Bagian Kamar</label>
-                <input type="text" name="roomsTitle" defaultValue={(featuresData as any)?.roomsTitle || "Pilihan Kamar"} placeholder="Kamar yang Tersedia" className="field" />
+                <input type="text" name="roomsTitle" defaultValue={(featuresData as any)?.roomsTitle || "Pilihan Kamar"} placeholder="Kamar yang Tersedia" className="field" onChange={handleFieldChange} />
               </div>
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Nomor WhatsApp Booking</label>
-                <input type="text" name="whatsappNumber" defaultValue={(featuresData as any)?.whatsappNumber || ""} placeholder="6281234567890 (Gunakan 62)" className="field" />
+                <input type="text" name="whatsappNumber" defaultValue={(featuresData as any)?.whatsappNumber || ""} placeholder="6281234567890 (Gunakan 62)" className="field" onChange={handleFieldChange} />
                 <p className="text-xs text-gray-500 mt-1">Nomor ini akan digunakan saat calon penyewa mengklik tombol "Pesan via WhatsApp".</p>
               </div>
               <div className="p-4 bg-indigo-50 text-indigo-700 rounded-xl border border-indigo-100 mt-4">
@@ -332,73 +538,173 @@ export function BuilderForm({
               </div>
             </div>
           </div>
+        </div>
 
-          <div className={activeTab === 'gallery' ? 'block' : 'hidden'}>
-             <div className="space-y-4">
-               <p className="text-sm text-gray-600 mb-4">Unggah maksimal 6 foto untuk galeri kos Anda.</p>
-               
-               <div className="grid grid-cols-2 gap-4">
-                 {[0, 1, 2, 3, 4, 5].map((index) => {
-                   const existingImage = (galleryData as any)?.images?.[index]?.url;
-                   return (
-                     <div key={`gallery-${index}`} className="relative group aspect-[4/3] rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 flex flex-col items-center justify-center overflow-hidden hover:bg-gray-100 transition-colors">
-                       <input 
-                         type="file" 
-                         name={`galleryImage${index}`} 
-                         accept={PHOTO_ACCEPT}
-                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
-                       />
-                       {existingImage && (
-                         <input type="hidden" name={`existingGalleryUrl${index}`} value={existingImage} />
-                       )}
-                       
-                       {existingImage ? (
-                         // eslint-disable-next-line @next/next/no-img-element
-                         <img src={existingImage} alt="Gallery item" className="absolute inset-0 w-full h-full object-cover z-10" />
-                       ) : (
-                         <>
-                           <ImageIcon className="w-6 h-6 text-gray-500 mb-2" />
-                           <span className="text-[10px] font-medium text-gray-500">Pilih Foto</span>
-                         </>
-                       )}
-                       <div className="absolute inset-0 bg-gray-900/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10 pointer-events-none">
-                         <span className="text-white text-xs font-bold">Ubah Foto</span>
-                       </div>
-                     </div>
-                   );
-                 })}
-               </div>
-            </div>
-          </div>
-        </form>
-      </div>
-
-      {/* Kanan: Live Preview */}
-      <div className="hidden lg:flex flex-1 bg-gray-200 p-6 flex-col items-center justify-center relative overflow-hidden">
-        <div className="flex items-center gap-2 mb-3 text-gray-600 text-sm font-medium bg-white/50 px-4 py-1.5 rounded-full shadow-sm">
-          <MonitorSmartphone className="w-4 h-4" />
-          Live Preview 
-          <a href={`/kos/${tenant.subdomain}`} target="_blank" className="text-primary hover:underline ml-1">
-            (Buka di tab baru)
+        <div className="space-y-2 border-t border-gray-200 bg-white p-4">
+          <button
+            type="submit"
+            disabled={loading}
+            className="btn btn-primary w-full"
+          >
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            Simpan & Publikasikan
+          </button>
+          <a
+            href={previewUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-disabled={syncStatus === "editing" || syncStatus === "saving"}
+            onClick={(e) => {
+              if (syncStatus === "editing" || syncStatus === "saving") e.preventDefault();
+            }}
+            className={`flex w-full items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 ${
+              syncStatus === "editing" || syncStatus === "saving" ? "cursor-not-allowed opacity-50" : ""
+            }`}
+          >
+            <ExternalLink className="w-4 h-4" />
+            {syncStatus === "editing" || syncStatus === "saving"
+              ? "Menunggu sinkron..."
+              : "Lihat Preview (tab baru)"}
           </a>
         </div>
-        
-        <div className="w-full max-w-[375px] h-[800px] bg-white rounded-[2rem] shadow-2xl overflow-hidden flex flex-col border-[8px] border-gray-800 relative">
-          {/* Notch Mockup */}
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-6 bg-gray-800 rounded-b-xl z-20"></div>
-          
-          <div className="flex-1 bg-gray-50 relative w-full h-full pt-6">
-             <iframe
-               key={refreshKey}
-               src={`/kos/${tenant.subdomain}`}
-               className="absolute top-0 left-0 w-full h-full border-0 bg-white"
-               title="Live Preview"
-               sandbox="allow-scripts allow-same-origin"
-             />
+      </div>
+
+      {/* TENGAH: halaman publik yang sama persis dengan tab baru, tanpa frame. */}
+      <div className="relative h-[520px] w-full overflow-hidden bg-white lg:h-auto lg:flex-1">
+        {[currentFrame, incomingFrame]
+          .filter((frame): frame is { id: number; url: string } => frame !== null)
+          .map((frame) => {
+            const isVisible = frame.id === currentFrame.id;
+            return (
+              <iframe
+                key={frame.id}
+                ref={attachFrameRef(frame.id)}
+                src={frame.url}
+                onLoad={isVisible ? undefined : () => handleIncomingLoad(frame.id)}
+                className={`absolute inset-0 h-full w-full border-0 bg-white ${
+                  isVisible ? "" : "pointer-events-none opacity-0"
+                }`}
+                title={isVisible ? "Live Preview" : "Live Preview (menyiapkan halaman)"}
+                sandbox="allow-scripts allow-same-origin"
+              />
+            );
+          })}
+      </div>
+
+      {/* KANAN: Galeri dan Susunan Layout */}
+      <div className="flex w-full min-w-0 flex-col border-t border-gray-200 bg-gray-50 lg:w-1/4 lg:border-l lg:border-t-0">
+        <div className="sticky top-0 z-10 border-b border-gray-200 bg-white p-4">
+          <h2 className="text-base font-bold text-gray-900">Pengaturan Tambahan</h2>
+          <p className="mt-1 text-[11px] text-gray-500">Galeri foto dan urutan blok website.</p>
+        </div>
+
+        <div className="flex flex-wrap gap-1 border-b border-gray-200 bg-white px-3 pt-2">
+          {RIGHT_TABS.map((tab) => {
+            const TabIcon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setRightTab(tab.id)}
+                className={`flex items-center gap-1.5 rounded-t-lg border-b-2 px-2.5 py-2 text-xs font-semibold transition-colors ${
+                  rightTab === tab.id
+                    ? 'border-primary text-primary'
+                    : 'border-transparent text-gray-500 hover:text-gray-800'
+                }`}
+              >
+                <TabIcon className="w-3.5 h-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex-1 overflow-y-auto bg-white p-5">
+          <h3 className="mb-5 border-b border-gray-100 pb-3 text-sm font-bold text-gray-900">
+            {TAB_TITLES[rightTab]}
+          </h3>
+
+          <div className={rightTab === 'gallery' ? 'block' : 'hidden'}>
+            <div className="space-y-4">
+              <p className="text-sm text-gray-600">Unggah maksimal 6 foto untuk galeri kos Anda.</p>
+              <div className="grid grid-cols-2 gap-3">
+                {[0, 1, 2, 3, 4, 5].map((index) => {
+                  const existingImage = galleryUrls[index];
+                  return (
+                    <div key={`gallery-${index}`} className="relative group aspect-[4/3] rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 flex flex-col items-center justify-center overflow-hidden hover:bg-gray-100 transition-colors">
+                      <input 
+                        type="file" 
+                        name={`galleryImage${index}`} 
+                        accept={PHOTO_ACCEPT}
+                        onChange={(event) => {
+                          handleGalleryFile(index, event.target.files?.[0] ?? null);
+                          handleFieldChange();
+                        }}
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
+                      />
+                      {existingImage && (
+                        <input type="hidden" name={`existingGalleryUrl${index}`} value={existingImage} />
+                      )}
+                      
+                      {existingImage ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={existingImage} alt="Gallery item" className="absolute inset-0 w-full h-full object-cover z-10" />
+                      ) : (
+                        <>
+                          <ImageIcon className="w-6 h-6 text-gray-500 mb-2" />
+                          <span className="text-[10px] font-medium text-gray-500">Pilih Foto</span>
+                        </>
+                      )}
+                      <div className="absolute inset-0 bg-gray-900/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10 pointer-events-none">
+                        <span className="text-white text-xs font-bold">Ubah Foto</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className={rightTab === 'layout' ? 'block' : 'hidden'}>
+            <div className="space-y-2">
+              {isMounted ? (
+                <DndContext 
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleDragEnd}
+                >
+                  <SortableContext 
+                    items={sections.map(s => s.id)}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    {sections.map((section) => (
+                      <SortableSectionItem 
+                        key={section.id} 
+                        id={section.id} 
+                        title={section.title}
+                        icon={section.icon}
+                        isActive={rightTab === section.id}
+                        onClick={() => openSection(section.id)}
+                      />
+                    ))}
+                  </SortableContext>
+                </DndContext>
+              ) : (
+                <div className="space-y-2 opacity-50">
+                  {sections.map(section => (
+                    <div key={section.id} className="p-3 bg-white border border-gray-200 rounded-xl flex items-center gap-3">
+                      <GripVertical className="w-4 h-4 text-gray-500" />
+                      <span className="text-sm font-medium">{section.title}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="text-[11px] text-gray-500 italic">*Geser titik-titik untuk mengubah urutan. Klik nama blok untuk membuka pengaturannya.</p>
+            </div>
           </div>
         </div>
       </div>
       
-    </div>
+    </form>
   );
 }

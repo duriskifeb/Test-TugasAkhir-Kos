@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { BedDouble, MapPin } from "lucide-react";
 import { BookingModal } from "./BookingModal";
+import { EditableField } from "@/components/builder/EditableField";
+import { PreviewImage } from "@/components/builder/PreviewImage";
+import { PreviewLiveBridge } from "@/components/builder/PreviewLiveBridge";
 import {
   facilityGroups,
   formatSize,
@@ -54,8 +57,13 @@ function onColor(hex: string) {
 
 export default async function PublicTenantPage(props: {
   params: Promise<{ subdomain: string }>;
+  searchParams: Promise<{ preview?: string }>;
 }) {
   const params = await props.params;
+  const searchParams = await props.searchParams;
+  // Hanya panel tengah builder yang memakai ?preview=... . Field dieditabel
+  // lewat props SSR yang sama, bukan mutasi DOM setelah hydration.
+  const isBuilderPreview = searchParams.preview !== undefined;
   const supabase = await createClient();
 
   // 1. Ambil data tenant (Gunakan maybeSingle agar tidak melempar error keras jika tidak ketemu)
@@ -106,6 +114,17 @@ export default async function PublicTenantPage(props: {
   const gallerySection =
     (sections?.find((s) => s.section_type === "gallery")?.content as any) ?? { title: "Galeri Foto", images: [] };
 
+  // Foto hero dan banner kamar memakai foto galeri yang sudah diunggah pemilik,
+  // supaya tidak perlu kolom baru di database.
+  const galleryUrls: string[] = Array.isArray(gallerySection.images)
+    ? gallerySection.images
+        .map((img: { url?: unknown }) => img?.url)
+        .filter((url: unknown): url is string => typeof url === "string" && url.length > 0)
+    : [];
+  const heroImageUrl = galleryUrls[0];
+  const roomsBannerUrl = galleryUrls[1] ?? galleryUrls[0];
+  const roomsBannerKey = galleryUrls[1] ? "galleryImage1" : "galleryImage0";
+
   // Informasi kos dari pendaftaran (lokasi, fasilitas, peraturan). JSON dari database dibaca lewat penyaring.
   const facilities = parseFacilities(tenant.facilities);
   const facilityList = facilityGroups.map((g) => ({ title: g.title, items: facilities[g.id] ?? [] })).filter((g) => g.items.length > 0);
@@ -133,7 +152,7 @@ export default async function PublicTenantPage(props: {
 
   // 5. Tentukan Urutan Render Layout Berdasarkan Database
   const sectionTypesToRender =
-    sections && sections.length > 0 ? sections.map((s) => s.section_type) : ["hero", "features", "rooms", "gallery"];
+    sections && sections.length > 0 ? sections.map((s) => s.section_type) : ["hero", "rooms", "features", "gallery"];
 
   // Menyiapkan pesan WhatsApp dasar
   const waNumber = featuresSection.whatsappNumber || "";
@@ -163,8 +182,17 @@ export default async function PublicTenantPage(props: {
         ? "btn btn-primary btn-lg w-full border-2 border-primary"
         : "btn btn-primary btn-lg w-full";
 
+  // Bentuk media mengikuti template yang dipilih pemilik di builder.
+  const mediaClass =
+    templateStyle === "minimalist"
+      ? "rounded-none"
+      : templateStyle === "bold"
+        ? "rounded-xl border-2 border-primary"
+        : "rounded-xl";
+
   return (
     <div style={themeVars} className="flex min-h-dvh flex-col bg-gray-50 text-gray-900">
+      {isBuilderPreview && <PreviewLiveBridge />}
       {/* Navbar */}
       <nav
         className={`sticky top-0 z-40 flex h-16 items-center justify-between gap-4 bg-white px-5 md:px-12 ${
@@ -197,19 +225,47 @@ export default async function PublicTenantPage(props: {
       {sectionTypesToRender.map((type, index) => {
         if (type === "hero") {
           return (
-            <section key={`sec-${index}`} id="hero" className="scroll-mt-16 border-b border-primary-tint bg-primary-soft">
-              <div className="mx-auto max-w-6xl px-5 py-16 md:px-6 md:py-24">
-                <h1 className="max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight md:text-6xl">
-                  {heroSection.title}
-                </h1>
-                <p className="mt-5 max-w-xl text-lg leading-relaxed text-gray-700">{heroSection.subtitle}</p>
-                <a
-                  href="#kamar"
-                  className={`mt-8 inline-flex ${buttonClass.replace("w-full", "w-auto")}`}
-                >
-                  {heroSection.ctaText}
-                </a>
-              </div>
+            <section key={`sec-${index}`} id="hero" className="scroll-mt-16 border-b border-primary-tint">
+              {heroImageUrl ? (
+                <div className="relative overflow-hidden bg-primary">
+                  <PreviewImage
+                    imageKey="galleryImage0"
+                    src={heroImageUrl}
+                    alt=""
+                    aria-hidden
+                    className="absolute inset-0 size-full object-cover"
+                  />
+                  <div
+                    aria-hidden
+                    className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/55 to-black/75"
+                  />
+                  <div className="relative mx-auto max-w-6xl px-5 py-24 text-center md:px-6 md:py-32">
+                    <EditableField as="h1" field="heroTitle" enabled={isBuilderPreview} className="mx-auto max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight text-white md:text-6xl">
+                      {heroSection.title}
+                    </EditableField>
+                    <EditableField as="p" field="heroSubtitle" enabled={isBuilderPreview} className="mx-auto mt-5 max-w-xl text-lg leading-relaxed text-white/85">
+                      {heroSection.subtitle}
+                    </EditableField>
+                    <EditableField as="a" field="heroCtaText" enabled={isBuilderPreview} href="#kamar" className={`mt-8 inline-flex ${buttonClass.replace("w-full", "w-auto")}`}>
+                      {heroSection.ctaText}
+                    </EditableField>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-primary-soft">
+                  <div className="mx-auto max-w-6xl px-5 py-16 md:px-6 md:py-24">
+                    <EditableField as="h1" field="heroTitle" enabled={isBuilderPreview} className="max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight md:text-6xl">
+                      {heroSection.title}
+                    </EditableField>
+                    <EditableField as="p" field="heroSubtitle" enabled={isBuilderPreview} className="mt-5 max-w-xl text-lg leading-relaxed text-gray-700">
+                      {heroSection.subtitle}
+                    </EditableField>
+                    <EditableField as="a" field="heroCtaText" enabled={isBuilderPreview} href="#kamar" className={`mt-8 inline-flex ${buttonClass.replace("w-full", "w-auto")}`}>
+                      {heroSection.ctaText}
+                    </EditableField>
+                  </div>
+                </div>
+              )}
               <div aria-hidden className="tile-strip" />
             </section>
           );
@@ -222,10 +278,16 @@ export default async function PublicTenantPage(props: {
                 <h2 className="text-3xl font-bold tracking-tight md:text-4xl">{featuresSection.title}</h2>
                 <ul className="mt-8 grid gap-x-10 gap-y-4 sm:grid-cols-2">
                   {featuresSection.items.map((item: any, idx: number) => (
-                    <li key={idx} className="flex items-start gap-3 text-lg text-gray-800">
+                    <EditableField
+                      key={idx}
+                      as="li"
+                      field={`feature${idx + 1}Text`}
+                      enabled={isBuilderPreview}
+                      className="flex items-start gap-3 text-lg text-gray-800"
+                    >
                       <span aria-hidden className="mt-2.5 size-2.5 shrink-0 rotate-45 rounded-[2px] bg-primary" />
                       {item.text}
-                    </li>
+                    </EditableField>
                   ))}
                 </ul>
               </div>
@@ -237,15 +299,27 @@ export default async function PublicTenantPage(props: {
           return (
             <section key={`sec-${index}`} id="kamar" className="flex-1 scroll-mt-16 bg-gray-50 py-16 md:py-20">
               <div className="mx-auto max-w-6xl px-5 md:px-6">
-                <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
+                <EditableField as="h2" field="roomsTitle" enabled={isBuilderPreview} className="text-3xl font-bold tracking-tight md:text-4xl">
                   {featuresSection.roomsTitle || "Pilihan Kamar"}
-                </h2>
+                </EditableField>
+
+                {roomsBannerUrl && (
+                  <div className={`relative mt-8 h-52 overflow-hidden md:h-64 ${mediaClass}`}>
+                    <PreviewImage
+                      imageKey={roomsBannerKey}
+                      src={roomsBannerUrl}
+                      alt={`Suasana ${tenant.name}`}
+                      className="size-full object-cover"
+                    />
+                    <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
+                  </div>
+                )}
 
                 {rooms && rooms.length > 0 ? (
                   <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                     {rooms.map((room) => (
                       <div key={room.id} className={`flex flex-col ${containerClass}`}>
-                        <div className="flex flex-1 flex-col p-6">
+                        <div className="flex flex-1 flex-col p-7 md:p-8">
                           <span className="inline-flex items-center gap-2 text-sm font-semibold text-green-800">
                             <span aria-hidden className="tile tile-sm tile-available" />
                             Tersedia
@@ -261,15 +335,15 @@ export default async function PublicTenantPage(props: {
                                 .join(" · ")}
                             </p>
                           )}
-                          <p className="mt-1 text-3xl font-extrabold tracking-tight text-primary">
+                          <p className="mt-2 text-4xl font-extrabold tracking-tight text-primary">
                             {formatRupiah(room.price)}
-                            <span className="text-sm font-medium text-gray-600">/bulan</span>
+                            <span className="text-base font-medium text-gray-600">/bulan</span>
                           </p>
 
                           {room.facilities && (room.facilities as any).length > 0 && (
                             <ul className="mt-5 flex flex-wrap gap-2">
                               {(room.facilities as string[]).map((fac: string, idx: number) => (
-                                <li key={idx} className="rounded-md bg-gray-100 px-2.5 py-1 text-sm text-gray-700">
+                                <li key={idx} className="rounded-md bg-primary-soft px-3 py-1.5 text-sm font-medium text-primary">
                                   {fac}
                                 </li>
                               ))}
@@ -305,8 +379,8 @@ export default async function PublicTenantPage(props: {
                   <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5">
                     {gallerySection.images.map((img: any, idx: number) => (
                       <div key={idx} className="aspect-[4/3] overflow-hidden rounded-xl bg-gray-100">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
+                        <PreviewImage
+                          imageKey={`galleryImage${idx}`}
                           src={img.url}
                           alt={`Foto galeri ${tenant.name} ${idx + 1}`}
                           className="size-full object-cover"
@@ -355,6 +429,13 @@ export default async function PublicTenantPage(props: {
                       Lihat di peta
                     </a>
                   )}
+                  <Link
+                    href="/peta"
+                    className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
+                  >
+                    <MapPin className="size-4" />
+                    Lihat semua kos di peta
+                  </Link>
                 </div>
               )}
 

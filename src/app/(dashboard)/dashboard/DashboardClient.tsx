@@ -55,17 +55,21 @@ export function DashboardClient({
 
     return (
       <div className="flex min-h-[80dvh] flex-1 flex-col items-center justify-center p-6 text-center">
-        <span className="tile tile-available mb-6 flex w-20 items-center justify-center">
-          <Home className="relative z-10 size-8 text-primary" />
-        </span>
-        <p className="mb-2 text-sm font-semibold text-primary">Selamat datang, {userName}</p>
-        <h1 className="mb-3 font-display text-3xl font-bold tracking-tight text-gray-900">
-          Daftarkan kos pertama Anda
-        </h1>
-        <p className="mb-8 max-w-md text-base text-gray-600">
-          Mulai dengan mendaftarkan properti kos Anda. Setelah itu menu di samping terbuka, dan Anda bisa mengelola
-          kamar, laporan, staf, dan website kos.
-        </p>
+        {!isWizardOpen && (
+          <>
+            <span className="tile tile-available mb-6 flex w-20 items-center justify-center">
+              <Home className="relative z-10 size-8 text-primary" />
+            </span>
+            <p className="mb-2 text-sm font-semibold text-primary">Selamat datang, {userName}</p>
+            <h1 className="mb-3 font-display text-3xl font-bold tracking-tight text-gray-900">
+              Daftarkan kos pertama Anda
+            </h1>
+            <p className="mb-8 max-w-md text-base text-gray-600">
+              Mulai dengan mendaftarkan properti kos Anda. Setelah itu menu di samping terbuka, dan Anda bisa mengelola
+              kamar, laporan, staf, dan website kos.
+            </p>
+          </>
+        )}
         {isWizardOpen ? (
           <div className="w-full text-left">
             <OnboardingWizard
