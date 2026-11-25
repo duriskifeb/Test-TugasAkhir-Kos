@@ -10,11 +10,13 @@ export function Topbar({
   tenants = [],
   currentTenantId = null,
   role = "owner",
+  isRevoked = false,
 }: {
   isAdmin?: boolean;
   tenants?: any[];
   currentTenantId?: string | null;
   role?: string;
+  isRevoked?: boolean;
 }) {
   const router = useRouter();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -94,10 +96,12 @@ export function Topbar({
         {!isAdmin && tenants.length > 0 && role !== "staff" && (
           <div className="relative" ref={tenantDropdownRef}>
             <button
-              onClick={() => setIsTenantDropdownOpen(!isTenantDropdownOpen)}
+              onClick={() => !isRevoked && setIsTenantDropdownOpen(!isTenantDropdownOpen)}
+              disabled={isRevoked}
               aria-haspopup="listbox"
               aria-expanded={isTenantDropdownOpen}
-              className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 transition-colors hover:bg-gray-50"
+              title={isRevoked ? "Akses dicabut. Hubungi admin." : undefined}
+              className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span className="flex size-6 items-center justify-center rounded bg-primary-soft text-primary">
                 <Home className="size-3.5" />
@@ -108,7 +112,7 @@ export function Topbar({
               <ChevronDown className="size-4 text-gray-500" />
             </button>
 
-            {isTenantDropdownOpen && (
+            {isTenantDropdownOpen && !isRevoked && (
               <div className="absolute left-0 z-50 mt-2 w-64 rounded-xl border border-gray-200 bg-white py-2 shadow-pop">
                 <div className="mb-2 border-b border-gray-100 px-3 pb-2 text-xs font-semibold text-gray-500">
                   Cabang Kos Anda
@@ -148,11 +152,13 @@ export function Topbar({
                 </div>
                 <div className="mt-2 border-t border-gray-100 px-3 pt-2">
                   <button
+                    disabled={isRevoked}
                     onClick={() => {
+                      if (isRevoked) return;
                       setIsTenantDropdownOpen(false);
                       router.push("/dashboard/houses");
                     }}
-                    className="w-full py-1 text-center text-sm font-medium text-primary hover:text-primary-hover"
+                    className="w-full py-1 text-center text-sm font-medium text-primary hover:text-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     + Kelola / Tambah Cabang
                   </button>

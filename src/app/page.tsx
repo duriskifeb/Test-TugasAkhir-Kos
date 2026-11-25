@@ -5,6 +5,7 @@ import {
   Globe,
   History,
   LayoutGrid,
+  MapPin,
   MessageCircle,
   NotebookPen,
   Plus,
@@ -17,18 +18,12 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { Logo } from "@/components/ui/Logo";
+import { LandingHeader } from "@/components/landing/LandingHeader";
 import { HeroBoard } from "@/components/landing/HeroBoard";
+import { Logo } from "@/components/ui/Logo";
 import { AlurTabs } from "@/components/landing/AlurTabs";
 import { RoleTabs } from "@/components/landing/RoleTabs";
 
-const navLinks = [
-  { href: "/peta", label: "Peta Kos" },
-  { href: "#alur", label: "Alur kerja" },
-  { href: "#fitur", label: "Fitur" },
-  { href: "#peran", label: "Peran" },
-  { href: "#faq", label: "Tanya jawab" },
-];
 
 const heroPoints = [
   "Website kos sendiri, tanpa lewat agregator",
@@ -149,65 +144,83 @@ function Chip({ children, tone = "info" }: { children: React.ReactNode; tone?: "
 export default function LandingPage() {
   return (
     <div className="flex min-h-dvh flex-col bg-white text-gray-900">
-      {/* Navigasi */}
-      <header className="sticky top-0 z-40 border-b border-gray-200 bg-white">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
-          <Logo />
-          <nav aria-label="Navigasi utama" className="hidden items-center gap-8 md:flex">
-            {navLinks.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="text-sm font-medium text-gray-700 transition-colors hover:text-gray-900"
-              >
-                {link.label}
-              </a>
-            ))}
-          </nav>
-          <div className="flex items-center gap-2">
-            <Link href="/login" className="btn btn-secondary">
-              Masuk
-            </Link>
-            <Link href="/register" className="btn btn-primary">
-              Daftar
-            </Link>
-          </div>
-        </div>
-      </header>
+      <LandingHeader />
 
       <main className="flex-1">
-        {/* Hero: teks di kiri, denah interaktif di kanan */}
-        <section className="border-b border-primary-tint bg-primary-soft">
-          <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 py-12 sm:px-8 md:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14 lg:py-20">
-            <div>
-              <h1 className="font-display text-[clamp(2.4rem,5vw,4.25rem)] font-extrabold leading-[1.04] tracking-tight">
-                Semua kamar kos Anda, rapi dalam satu lantai.
+        {/* Hero: warna langit dan demo denah menjadi visual utama. */}
+        <section className="landing-hero">
+          <div aria-hidden className="landing-cloud landing-cloud-one" />
+          <div aria-hidden className="landing-cloud landing-cloud-two" />
+          <div className="relative mx-auto grid min-h-170 max-w-7xl items-center gap-5 px-5 pb-36 pt-24 sm:px-8 md:min-h-180 md:pb-40 md:pt-28 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-8 lg:pb-44 lg:pt-28">
+            <div className="landing-hero-copy relative z-10">
+              <h1 className="max-w-3xl font-display text-[clamp(3.5rem,8vw,7rem)] font-extrabold leading-[0.88] tracking-[-0.065em] text-white">
+                Atur Website
+                <br />
+                Kosmu Sendiri
               </h1>
-              <p className="mt-5 max-w-xl text-lg leading-relaxed text-gray-700">
-                Kelola kamar, penyewa, tagihan, dan keluhan, lalu bagikan website kos Anda sendiri tanpa lewat
-                agregator.
+              <p className="mt-6 max-w-lg text-base leading-relaxed text-white/90 sm:text-lg">
+                Atur properti, kamar, penyewa, dan tagihan dalam satu tempat. Bagikan website kos Anda sendiri dengan mudah.
               </p>
-              <div className="mt-7 flex flex-wrap gap-3">
-                <Link href="/register" className="btn btn-primary btn-lg">
-                  Daftar
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <Link href="/register" className="landing-hero-button">
+                  Mulai kelola kos <span aria-hidden>→</span>
                 </Link>
-                <a href="#alur" className="btn btn-secondary btn-lg">
-                  Lihat alur kerja
+                <a href="#alur" className="landing-hero-secondary">
+                  Lihat cara kerjanya
                 </a>
               </div>
-              <ul className="mt-8 space-y-3 border-t border-primary-tint pt-6">
+              <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-white/90">
                 {heroPoints.map((point) => (
-                  <li key={point} className="flex items-center gap-3 text-gray-800">
-                    <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-md bg-primary text-white">
-                      <Check className="size-3.5" strokeWidth={2.5} />
-                    </span>
+                  <li key={point} className="flex items-center gap-2">
+                    <Check aria-hidden className="size-4 text-cyan-100" strokeWidth={2.5} />
                     {point}
                   </li>
                 ))}
               </ul>
             </div>
 
-            <HeroBoard />
+            <div className="relative z-10 mx-auto w-full max-w-2xl lg:translate-x-5">
+              <div className="landing-board-frame">
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-gray-200/80 pb-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Contoh dashboard</p>
+                    <h2 className="mt-1 font-display text-xl font-bold tracking-tight text-gray-900">Kos Sejahtera</h2>
+                    <p className="mt-1 text-sm text-gray-600">Denah kamar dan status bulan ini</p>
+                  </div>
+                  <Link href="/register" className="rounded-full bg-primary-soft px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary-tint">
+                    Coba gratis <span aria-hidden>↗</span>
+                  </Link>
+                </div>
+                <div className="mt-5">
+                  <HeroBoard />
+                </div>
+              </div>
+              <div className="landing-float-note landing-float-note-left">
+                <span className="grid size-10 place-items-center rounded-full bg-emerald-100 text-emerald-700"><Check aria-hidden className="size-5" /></span>
+                <span><strong className="block text-sm text-gray-900">Semua tercatat</strong><span className="text-xs text-gray-600">Kamar sampai tagihan</span></span>
+              </div>
+              <div className="landing-float-note landing-float-note-right">
+                <span className="grid size-10 place-items-center rounded-full bg-primary-soft text-primary"><MapPin aria-hidden className="size-5" /></span>
+                <span><strong className="block text-sm text-gray-900">Website kos sendiri</strong><span className="text-xs text-gray-600">Siap dibagikan</span></span>
+              </div>
+            </div>
+          </div>
+          <div className="landing-search-wrap mx-auto max-w-7xl px-5 sm:px-8">
+            <div className="landing-search-panel">
+              <div className="landing-search-item">
+                <span className="landing-search-label">PROPERTI</span>
+                <span className="landing-search-value"><MapPin aria-hidden className="size-4" /> Semua cabang kos</span>
+              </div>
+              <div className="landing-search-item">
+                <span className="landing-search-label">KAMAR</span>
+                <span className="landing-search-value"><LayoutGrid aria-hidden className="size-4" /> Atur ketersediaan</span>
+              </div>
+              <div className="landing-search-item">
+                <span className="landing-search-label">PENYEWA</span>
+                <span className="landing-search-value"><Users aria-hidden className="size-4" /> Kelola data penghuni</span>
+              </div>
+              <Link href="/register" className="landing-search-button">Mulai sekarang <span aria-hidden>→</span></Link>
+            </div>
           </div>
         </section>
 
@@ -464,7 +477,7 @@ export default function LandingPage() {
         </section>
 
         {/* Penutup */}
-        <section className="bg-primary py-16 text-white md:py-24">
+        <section className="landing-closing-band py-16 text-white md:py-24">
           <div className="mx-auto max-w-3xl px-5 text-center sm:px-8">
             <h2 className="font-display text-4xl font-extrabold tracking-tight md:text-6xl">
               Mulai rapikan kos Anda.
@@ -473,7 +486,7 @@ export default function LandingPage() {
               Buat akun pemilik, tambahkan kamar pertama, dan bagikan website kos Anda.
             </p>
             <div className="mt-8 flex justify-center">
-              <Link href="/register" className="btn btn-lg bg-white text-primary hover:bg-primary-soft">
+              <Link href="/register" className="btn btn-lg landing-closing-button">
                 Daftar
               </Link>
             </div>
@@ -487,8 +500,8 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <div aria-hidden className="tile-strip" />
-      <footer className="bg-white py-12">
+      <div aria-hidden className="landing-footer-strip" />
+      <footer className="landing-footer py-12">
         <div className="mx-auto grid max-w-7xl gap-10 px-5 sm:px-8 md:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))]">
           <div>
             <Logo />

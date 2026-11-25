@@ -71,10 +71,15 @@ export function ConfirmStatusToggle({
 
   return (
     <>
-      <div className="flex items-center justify-end gap-2">
-        <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${checked ? "text-green-700" : "text-gray-600"}`}>
+      <div className="flex min-w-0 max-w-full items-center justify-end gap-2">
+        <span
+          className={`inline-flex min-w-0 items-center gap-1.5 text-xs font-semibold ${
+            checked ? "text-green-700" : "text-gray-600"
+          }`}
+          title={checked ? onLabel : offLabel}
+        >
           {checked ? onIcon : offIcon}
-          {checked ? onLabel : offLabel}
+          <span className="min-w-0 truncate">{checked ? onLabel : offLabel}</span>
         </span>
         <button
           type="button"

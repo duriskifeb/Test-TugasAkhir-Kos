@@ -60,16 +60,20 @@ function itemsFor(role: string) {
 
 // Sebelum kos terdaftar, menu tetap terlihat tetapi tidak bisa dibuka.
 const lockedHint = "Daftarkan kos terlebih dahulu";
+const revokedHint = "Akses dicabut. Hubungi admin.";
 
 export function Sidebar({
   hasBoardingHouse = true,
+  isRevoked = false,
   role = "owner",
 }: {
   hasBoardingHouse?: boolean;
+  isRevoked?: boolean;
   role?: string;
 }) {
   const pathname = useHydratedPathname();
-  const locked = !hasBoardingHouse;
+  const locked = isRevoked || !hasBoardingHouse;
+  const hint = isRevoked ? revokedHint : lockedHint;
   const { main, builder } = itemsFor(role);
 
   // Penyewa dan peran lain tidak punya menu dashboard; jangan tampilkan sidebar kosong.
@@ -85,7 +89,7 @@ export function Sidebar({
           key={item.name + item.href}
           aria-disabled="true"
           aria-current={isCurrent ? "page" : undefined}
-          title={lockedHint}
+          title={hint}
           className={`flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium select-none ${
             isCurrent ? "bg-primary-soft text-primary" : "text-gray-500"
           }`}
@@ -134,13 +138,16 @@ export function Sidebar({
 /** Navigasi horizontal untuk layar kecil, menggantikan sidebar yang disembunyikan di bawah md. */
 export function MobileNav({
   hasBoardingHouse = true,
+  isRevoked = false,
   role = "owner",
 }: {
   hasBoardingHouse?: boolean;
+  isRevoked?: boolean;
   role?: string;
 }) {
   const pathname = useHydratedPathname();
-  const locked = !hasBoardingHouse;
+  const locked = isRevoked || !hasBoardingHouse;
+  const hint = isRevoked ? revokedHint : lockedHint;
   const { main, builder } = itemsFor(role);
   const items = [...main, ...builder, settingsItem];
 
@@ -161,7 +168,7 @@ export function MobileNav({
               key={item.name + item.href}
               aria-disabled="true"
               aria-current={isCurrent ? "page" : undefined}
-              title={lockedHint}
+              title={hint}
               className={`flex shrink-0 cursor-not-allowed items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium select-none ${
                 isCurrent ? "bg-primary-soft text-primary" : "text-gray-500"
               }`}

@@ -25,11 +25,13 @@ export function DashboardGate({
   role,
   boardingHouse,
   allTenants,
+  isRevoked = false,
 }: {
   children: ReactNode;
   role: string;
   boardingHouse: GateTenant | null;
   allTenants: GateTenant[];
+  isRevoked?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -42,9 +44,10 @@ export function DashboardGate({
       ),
   );
   const isDashboardLocked = Boolean(
-    boardingHouse && boardingHouse.status !== "VERIFIED" && !canOpenRevision,
+    isRevoked || (boardingHouse && boardingHouse.status !== "VERIFIED" && !canOpenRevision),
   );
   const waitingForAdmin = allTenants.some((tenant) => tenant.status !== "VERIFIED");
+  const revokedTenant = allTenants.find((tenant) => tenant.status === "REVOKED");
 
   // Data tenant di layout bisa stale karena layout tidak ikut di-fetch saat client navigation.
   // Saat admin mengubah status dari tab/sesi lain, segarkan saat tab owner aktif kembali.
@@ -67,32 +70,32 @@ export function DashboardGate({
       className={`min-h-0 flex-1 overflow-x-hidden pb-10 ${canOpenRevision ? "md:min-h-dvh md:flex-none" : ""}`}
     >
       {/* Kos non-verified hanya dapat membuka formulir revisinya; fitur dashboard tetap terkunci. */}
-      {isDashboardLocked && boardingHouse ? (
+      {isDashboardLocked && (isRevoked || boardingHouse) ? (
         <div className="flex h-full flex-col items-center justify-center p-8 text-center">
           <span className="tile tile-pending mb-6 flex !aspect-square w-20 items-center justify-center">
             <Lock className="relative z-10 size-7 text-primary" />
           </span>
           <h2 className="mb-2 font-display text-2xl font-bold text-gray-900">
-            {boardingHouse.status === "NEEDS_REVISION"
-              ? "Dokumen Perlu Dilengkapi"
-              : boardingHouse.status === "REVOKED"
-                ? "Akses Kos Dicabut"
+            {isRevoked
+              ? "Akses Kos Dicabut"
+              : boardingHouse?.status === "NEEDS_REVISION"
+                ? "Dokumen Perlu Dilengkapi"
                 : "Menunggu Konfirmasi Admin"}
           </h2>
           <p className="mb-6 max-w-md text-gray-600">
-            {boardingHouse.status === "NEEDS_REVISION"
-              ? "Harap lengkapi dokumen Anda sesuai ketentuan!"
-              : boardingHouse.status === "REVOKED"
-                ? `Akses kos "${boardingHouse.name}" telah dicabut oleh Admin. Dashboard dan website kos tidak dapat digunakan sampai kos diverifikasi kembali.`
-                : `Data kos "${boardingHouse.name}" sudah tersimpan dan sedang menunggu konfirmasi Admin. Dashboard, Website Builder, dan data kos ini bisa dipakai setelah Admin mengonfirmasi.`}
+            {isRevoked
+              ? `Akses kos "${revokedTenant?.name ?? "Anda"}" telah dicabut oleh Admin. Hubungi Admin untuk informasi lebih lanjut dan pemulihan akses.`
+              : boardingHouse?.status === "NEEDS_REVISION"
+                ? "Harap lengkapi dokumen Anda sesuai ketentuan!"
+                : `Data kos "${boardingHouse?.name}" sudah tersimpan dan sedang menunggu konfirmasi Admin. Dashboard, Website Builder, dan data kos ini bisa dipakai setelah Admin mengonfirmasi.`}
           </p>
-          {boardingHouse.status === "NEEDS_REVISION" && (
+          {!isRevoked && boardingHouse?.status === "NEEDS_REVISION" && (
             <RevisionCtaLink
               href={`/dashboard/houses/${boardingHouse.id}/revision`}
               className="btn btn-primary"
             />
           )}
-          {allTenants.length > 1 && (
+          {!isRevoked && allTenants.length > 1 && (
             <p className="text-sm text-gray-500">
               Gunakan menu cabang di bagian atas untuk beralih ke cabang kos Anda yang sudah diverifikasi.
             </p>

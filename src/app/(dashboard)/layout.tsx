@@ -95,16 +95,28 @@ export default async function DashboardLayout({
   }
 
   const hasBoardingHouse = boardingHouse?.status === "VERIFIED";
+  // Cabang mana pun yang dicabut memblokir seluruh dashboard (pemilik & staf).
+  const hasRevokedTenant = allTenants.some((tenant) => tenant.status === "REVOKED");
 
   return (
     <div className="min-h-dvh bg-gray-50 font-sans text-gray-900">
       <div className="fixed inset-y-0 left-0 z-30 hidden w-56 md:block">
-        <Sidebar hasBoardingHouse={hasBoardingHouse} role={role} />
+        <Sidebar hasBoardingHouse={hasBoardingHouse} isRevoked={hasRevokedTenant} role={role} />
       </div>
       <div className="flex min-h-dvh min-w-0 flex-col md:ml-56">
-        <Topbar tenants={allTenants} currentTenantId={currentTenantId} role={role} />
-        <MobileNav hasBoardingHouse={hasBoardingHouse} role={role} />
-        <DashboardGate role={role} boardingHouse={boardingHouse ?? null} allTenants={allTenants}>
+        <Topbar
+          tenants={allTenants}
+          currentTenantId={currentTenantId}
+          role={role}
+          isRevoked={hasRevokedTenant}
+        />
+        <MobileNav hasBoardingHouse={hasBoardingHouse} isRevoked={hasRevokedTenant} role={role} />
+        <DashboardGate
+          role={role}
+          boardingHouse={boardingHouse ?? null}
+          allTenants={allTenants}
+          isRevoked={hasRevokedTenant}
+        >
           {children}
         </DashboardGate>
       </div>

@@ -41,12 +41,12 @@ const initialColumns: Column[] = [
 ];
 
 const initialColumnWidths: ColumnWidths = {
-  name: 220,
+  name: 200,
   owner: 180,
-  contact: 280,
-  created_at: 200,
+  contact: 200,
+  created_at: 160,
   status: 220,
-  actions: 320,
+  actions: 460,
 };
 
 const minimumColumnWidths: ColumnWidths = {
@@ -55,7 +55,7 @@ const minimumColumnWidths: ColumnWidths = {
   contact: 160,
   created_at: 160,
   status: 180,
-  actions: 280,
+  actions: 420,
 };
 
 function getSortValue(row: VerificationRow, key: ColumnKey): string {
@@ -371,43 +371,47 @@ export function VerifikasiTable({ rows, searchQuery }: { rows: VerificationRow[]
                     </span>
                   )}
                 </td>
-                <td className="whitespace-nowrap border border-gray-300 px-6 py-4">
-                  <div className="flex items-center justify-end gap-2">
+                <td className="min-w-0 border border-gray-300 px-4 py-4 align-middle">
+                  <div className="flex min-w-0 items-center justify-end gap-1.5">
                     <Link
                       href={`/admin/verifikasi/${bh.id}`}
                       aria-label={`Periksa data ${bh.name}`}
-                      className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
                     >
                       <Eye className="size-3.5" />
                       Periksa Data
                     </Link>
                     {bh.status !== "NEEDS_REVISION" ? (
-                      <ConfirmStatusToggle
-                        action={setTenantStatus}
-                        fields={{ id: bh.id, to: verified ? "REVOKED" : "VERIFIED" }}
-                        checked={verified}
-                        onLabel="Terverifikasi"
-                        offLabel={revoked ? "Akses Dicabut" : "Menunggu Verifikasi"}
-                        title={verified ? `Cabut akses ${bh.name}?` : `Verifikasi ${bh.name}?`}
-                        description={
-                          verified
-                            ? "Akses kos akan dicabut dan pemilik tidak bisa memakai dashboard sampai diverifikasi ulang."
-                            : "Kos akan disetujui dan pemilik bisa memakai dashboard serta website kos."
-                        }
-                        confirmLabel={verified ? "Cabut Akses" : "Verifikasi"}
-                        destructive={verified}
-                        ariaLabel={`${verified ? "Cabut akses" : "Verifikasi"} ${bh.name}`}
-                        onIcon={<CheckCircle2 className="size-3.5" />}
-                        offIcon={revoked ? <Ban className="size-3.5" /> : <Clock className="size-3.5" />}
-                      />
+                      <div className="min-w-0">
+                        <ConfirmStatusToggle
+                          action={setTenantStatus}
+                          fields={{ id: bh.id, to: verified ? "REVOKED" : "VERIFIED" }}
+                          checked={verified}
+                          onLabel="Terverifikasi"
+                          offLabel={revoked ? "Akses Dicabut" : "Verifikasi"}
+                          title={verified ? `Cabut akses ${bh.name}?` : `Verifikasi ${bh.name}?`}
+                          description={
+                            verified
+                              ? "Akses kos akan dicabut dan pemilik tidak bisa memakai dashboard sampai diverifikasi ulang."
+                              : "Kos akan disetujui dan pemilik bisa memakai dashboard serta website kos."
+                          }
+                          confirmLabel={verified ? "Cabut Akses" : "Verifikasi"}
+                          destructive={verified}
+                          ariaLabel={`${verified ? "Cabut akses" : "Verifikasi"} ${bh.name}`}
+                          onIcon={<CheckCircle2 className="size-3.5" />}
+                          offIcon={revoked ? <Ban className="size-3.5" /> : undefined}
+                        />
+                      </div>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-800">
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-2 text-xs font-semibold text-orange-800">
                         <Clock className="size-3.5" />
                         Menunggu Pemilik
                       </span>
                     )}
                     {bh.status === "UNVERIFIED" && (
-                      <ReturnForRevisionButton tenantId={bh.id} tenantName={bh.name} />
+                      <div className="shrink-0">
+                        <ReturnForRevisionButton tenantId={bh.id} tenantName={bh.name} />
+                      </div>
                     )}
                   </div>
                 </td>

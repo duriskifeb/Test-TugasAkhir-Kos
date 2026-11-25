@@ -1,5 +1,5 @@
+import Image from "next/image";
 import Link from "next/link";
-import { House } from "lucide-react";
 
 export function Logo({
   href = "/",
@@ -14,9 +14,13 @@ export function Logo({
   const classes = `inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-gray-900 ${className}`;
   const content = (
     <>
-      <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-gray-900">
-        <House size={17} strokeWidth={2.6} />
-      </span>
+      <Image
+        src="/Icon-Build-Kos.png"
+        alt=""
+        width={32}
+        height={32}
+        className="size-8 object-contain"
+      />
       Build Kos
     </>
   );
