@@ -1,12 +1,13 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { getAuthErrorMessage } from "@/lib/auth-error-message";
-import { AuthShell, AuthToast } from "@/components/ui/AuthShell";
+import { AuthShell } from "@/components/ui/AuthShell";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -15,7 +16,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [authenticated, setAuthenticated] = useState(false);
 
   const supabase = createClient();
@@ -23,7 +24,21 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setMessage(null);
+
+    const nextErrors: { email?: string; password?: string } = {};
+    if (!email.trim()) {
+      nextErrors.email = "Email wajib diisi.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      nextErrors.email = "Harap menggunakan @ pada alamat email.";
+    }
+    if (!password) {
+      nextErrors.password = "Kata sandi wajib diisi.";
+    }
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -64,7 +79,6 @@ export default function LoginPage() {
       }
 
       setAuthenticated(true);
-      setMessage("Login berhasil. Mengalihkan ke dashboard...");
       router.replace(redirectUrl);
       router.refresh();
     } catch (err: unknown) {
@@ -77,12 +91,19 @@ export default function LoginPage() {
 
   return (
     <AuthShell
-      title="Selamat Datang Kembali"
+      title={
+        <>
+          <Image
+            src="/Icon-Build-Kos.png"
+            alt=""
+            width={48}
+            height={48}
+            className="mx-auto mb-3 size-12 object-contain"
+          />
+          <span className="block whitespace-nowrap text-[1.4rem] sm:text-4xl">Selamat Datang Kembali</span>
+        </>
+      }
       subtitle="Masukkan email dan kata sandi untuk mengakses akun Anda."
-      aside={{
-        title: "Kelola kos Anda dengan mudah, dari kamar sampai laporan.",
-        text: "Masuk untuk mengakses dashboard dan mengelola kos Anda.",
-      }}
       footer={
         <>
           Belum punya akun?{" "}
@@ -92,7 +113,7 @@ export default function LoginPage() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
           <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-gray-800">
             Email
@@ -100,13 +121,23 @@ export default function LoginPage() {
           <input
             id="email"
             type="email"
-            required
             autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setFieldErrors((prev) => ({ ...prev, email: undefined }));
+              setError(null);
+            }}
+            aria-invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? "email-error" : undefined}
             placeholder="nama@email.com"
             className="field"
           />
+          {fieldErrors.email && (
+            <p id="email-error" role="alert" className="mt-1.5 text-xs leading-relaxed text-red-700">
+              {fieldErrors.email}
+            </p>
+          )}
         </div>
 
         <div>
@@ -117,10 +148,15 @@ export default function LoginPage() {
             <input
               id="password"
               type={showPassword ? "text" : "password"}
-              required
               autoComplete="current-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                setError(null);
+              }}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? "password-error" : undefined}
               placeholder="Masukkan kata sandi"
               className="field pr-11"
             />
@@ -133,6 +169,11 @@ export default function LoginPage() {
               {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
+          {fieldErrors.password && (
+            <p id="password-error" role="alert" className="mt-1.5 text-xs leading-relaxed text-red-700">
+              {fieldErrors.password}
+            </p>
+          )}
           <div className="mt-2 text-right">
             <Link href="/lupa-sandi" className="text-sm font-semibold text-primary hover:underline">
               Lupa kata sandi?
@@ -145,14 +186,11 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <AuthToast
-        error={error}
-        message={message}
-        onClose={() => {
-          setError(null);
-          setMessage(null);
-        }}
-      />
+      {error && (
+        <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm leading-relaxed text-red-700">
+          {error}
+        </div>
+      )}
     </AuthShell>
   );
 }

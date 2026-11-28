@@ -1,12 +1,13 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { getAuthErrorMessage } from "@/lib/auth-error-message";
-import { AuthShell, AuthToast } from "@/components/ui/AuthShell";
+import { AuthShell } from "@/components/ui/AuthShell";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -22,6 +23,13 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    fullName?: string;
+    phone?: string;
+    email?: string;
+    password?: string;
+    confirmPassword?: string;
+  }>({});
 
   const supabase = createClient();
 
@@ -30,12 +38,40 @@ export default function RegisterPage() {
     setError(null);
     setMessage(null);
 
-    if (password !== confirmPassword) {
-      setError("Password dan konfirmasi password tidak cocok.");
-      return;
+    const nextErrors: {
+      fullName?: string;
+      phone?: string;
+      email?: string;
+      password?: string;
+      confirmPassword?: string;
+    } = {};
+
+    if (!fullName.trim()) {
+      nextErrors.fullName = "Nama lengkap wajib diisi.";
     }
-    if (password.length < 6) {
-      setError("Kata sandi minimal 6 karakter.");
+    if (!phone.trim()) {
+      nextErrors.phone = "Nomor telepon wajib diisi.";
+    } else if (!/^[0-9+\-()\s]{8,}$/.test(phone.trim())) {
+      nextErrors.phone = "Nomor telepon tidak valid.";
+    }
+    if (!email.trim()) {
+      nextErrors.email = "Email wajib diisi.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      nextErrors.email = "Harap menggunakan @ pada alamat email.";
+    }
+    if (!password) {
+      nextErrors.password = "Kata sandi wajib diisi.";
+    } else if (password.length < 6) {
+      nextErrors.password = "Kata sandi minimal 6 karakter.";
+    }
+    if (!confirmPassword) {
+      nextErrors.confirmPassword = "Konfirmasi kata sandi wajib diisi.";
+    } else if (password !== confirmPassword) {
+      nextErrors.confirmPassword = "Konfirmasi kata sandi tidak cocok.";
+    }
+
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
       return;
     }
 
@@ -92,12 +128,19 @@ export default function RegisterPage() {
 
   return (
     <AuthShell
-      title="Buat Akun Baru"
+      title={
+        <>
+          <Image
+            src="/Icon-Build-Kos.png"
+            alt=""
+            width={48}
+            height={48}
+            className="mx-auto mb-3 size-12 object-contain"
+          />
+          <span>Buat Akun Baru</span>
+        </>
+      }
       subtitle="Isi data berikut untuk membuat akun Build Kos Anda."
-      aside={{
-        title: "Mulai kelola kos Anda bersama Build Kos.",
-        text: "Buat akun pemilik kos, lalu masuk ke dashboard Anda.",
-      }}
       footer={
         <>
           Sudah punya akun?{" "}
@@ -107,7 +150,7 @@ export default function RegisterPage() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
           <label htmlFor="fullName" className="mb-1.5 block text-sm font-medium text-gray-800">
             Nama Lengkap
@@ -115,13 +158,23 @@ export default function RegisterPage() {
           <input
             id="fullName"
             type="text"
-            required
             autoComplete="name"
             value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
+            onChange={(e) => {
+              setFullName(e.target.value);
+              setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+              setError(null);
+            }}
+            aria-invalid={Boolean(fieldErrors.fullName)}
+            aria-describedby={fieldErrors.fullName ? "fullName-error" : undefined}
             placeholder="Contoh: Siti Rahmawati"
             className="field"
           />
+          {fieldErrors.fullName && (
+            <p id="fullName-error" role="alert" className="mt-1.5 text-xs leading-relaxed text-red-700">
+              {fieldErrors.fullName}
+            </p>
+          )}
         </div>
 
         <div>
@@ -131,13 +184,23 @@ export default function RegisterPage() {
           <input
             id="phone"
             type="tel"
-            required
             autoComplete="tel"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+              setError(null);
+            }}
+            aria-invalid={Boolean(fieldErrors.phone)}
+            aria-describedby={fieldErrors.phone ? "phone-error" : undefined}
             placeholder="Contoh: 08123456789"
             className="field"
           />
+          {fieldErrors.phone && (
+            <p id="phone-error" role="alert" className="mt-1.5 text-xs leading-relaxed text-red-700">
+              {fieldErrors.phone}
+            </p>
+          )}
         </div>
 
         <div>
@@ -147,13 +210,23 @@ export default function RegisterPage() {
           <input
             id="email"
             type="email"
-            required
             autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setFieldErrors((prev) => ({ ...prev, email: undefined }));
+              setError(null);
+            }}
+            aria-invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? "email-error" : undefined}
             placeholder="nama@email.com"
             className="field"
           />
+          {fieldErrors.email && (
+            <p id="email-error" role="alert" className="mt-1.5 text-xs leading-relaxed text-red-700">
+              {fieldErrors.email}
+            </p>
+          )}
         </div>
 
         <div>
@@ -164,10 +237,15 @@ export default function RegisterPage() {
             <input
               id="password"
               type={showPassword ? "text" : "password"}
-              required
               autoComplete="new-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                setError(null);
+              }}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? "password-error" : undefined}
               placeholder="Minimal 6 karakter"
               className="field pr-11"
             />
@@ -180,6 +258,11 @@ export default function RegisterPage() {
               {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
+          {fieldErrors.password && (
+            <p id="password-error" role="alert" className="mt-1.5 text-xs leading-relaxed text-red-700">
+              {fieldErrors.password}
+            </p>
+          )}
         </div>
 
         <div>
@@ -190,10 +273,15 @@ export default function RegisterPage() {
             <input
               id="confirmPassword"
               type={showConfirmPassword ? "text" : "password"}
-              required
               autoComplete="new-password"
               value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+                setError(null);
+              }}
+              aria-invalid={Boolean(fieldErrors.confirmPassword)}
+              aria-describedby={fieldErrors.confirmPassword ? "confirmPassword-error" : undefined}
               placeholder="Ulangi kata sandi"
               className="field pr-11"
             />
@@ -206,6 +294,11 @@ export default function RegisterPage() {
               {showConfirmPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
+          {fieldErrors.confirmPassword && (
+            <p id="confirmPassword-error" role="alert" className="mt-1.5 text-xs leading-relaxed text-red-700">
+              {fieldErrors.confirmPassword}
+            </p>
+          )}
         </div>
 
         <button type="submit" disabled={loading} className="btn btn-primary btn-lg w-full">
@@ -213,14 +306,16 @@ export default function RegisterPage() {
         </button>
       </form>
 
-      <AuthToast
-        error={error}
-        message={message}
-        onClose={() => {
-          setError(null);
-          setMessage(null);
-        }}
-      />
+      {error && (
+        <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm leading-relaxed text-red-700">
+          {error}
+        </div>
+      )}
+      {message && (
+        <div role="status" className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm leading-relaxed text-emerald-700">
+          {message}
+        </div>
+      )}
     </AuthShell>
   );
 }

@@ -559,6 +559,154 @@
   .landing-footer nav a:hover {
     color: #087c67;
   }
+
+  .auth-shell {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    background:
+      radial-gradient(ellipse at 7% 8%, rgb(69 184 133 / 0.13), transparent 32%),
+      radial-gradient(ellipse at 94% 94%, rgb(22 139 201 / 0.12), transparent 35%),
+      linear-gradient(135deg, #f0faf5 0%, #f8fbff 52%, #eaf7f1 100%);
+  }
+  .auth-shell::before,
+  .auth-shell::after {
+    position: fixed;
+    z-index: -1;
+    border: 1px solid rgb(21 155 124 / 0.12);
+    border-radius: 50%;
+    content: "";
+    pointer-events: none;
+  }
+  .auth-shell::before {
+    top: -15rem;
+    right: -8rem;
+    width: 34rem;
+    aspect-ratio: 1;
+    box-shadow: 0 0 0 3rem rgb(21 155 124 / 0.035), 0 0 0 6rem rgb(22 139 201 / 0.025);
+  }
+  .auth-shell::after {
+    bottom: -18rem;
+    left: -12rem;
+    width: 38rem;
+    aspect-ratio: 1;
+    box-shadow: 0 0 0 3rem rgb(22 139 201 / 0.035), 0 0 0 6rem rgb(21 155 124 / 0.025);
+  }
+  .auth-form-panel {
+    position: relative;
+    z-index: 1;
+  }
+  .auth-form-content > div {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: calc(100dvh - 5rem);
+    overflow: hidden;
+    border: 1px solid rgb(255 255 255 / 0.9);
+    border-radius: 1.5rem;
+    background: rgb(255 255 255 / 0.92);
+    box-shadow: 0 24px 70px rgb(28 77 61 / 0.11);
+    backdrop-filter: blur(16px);
+  }
+  .auth-form-scroll {
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    padding: clamp(1.25rem, 4vw, 2.5rem);
+    scrollbar-width: thin;
+    scrollbar-color: #a7d5c3 transparent;
+  }
+  .auth-form-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+  .auth-form-scroll::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: #a7d5c3;
+  }
+  .auth-legal {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-top: 1px solid rgb(21 155 124 / 0.13);
+    background: rgb(255 255 255 / 0.75);
+    padding: 0.7rem 1rem;
+    color: #4b5563;
+    font-size: 0.75rem;
+  }
+  .auth-form-panel .field {
+    border-color: #c8dfd2;
+    background-color: rgb(255 255 255 / 0.9);
+  }
+  .auth-form-panel .field:focus {
+    border-color: #159b7c;
+    box-shadow: 0 0 0 3px rgb(21 155 124 / 0.16);
+  }
+  .auth-form-panel .field[aria-invalid="true"] {
+    border-color: #d92d20;
+    box-shadow: 0 0 0 3px rgb(217 45 32 / 0.12);
+  }
+  .auth-form-panel .btn-primary {
+    background: #2aa47e;
+    box-shadow: 0 4px 0 #1c7d60, 0 8px 16px rgb(16 112 86 / 0.18);
+    transition:
+      transform 0.12s ease,
+      box-shadow 0.12s ease,
+      background-color 0.12s ease;
+  }
+  .auth-form-panel .btn-primary:hover:not(:disabled) {
+    background: #259671;
+    transform: translateY(-1px);
+    box-shadow: 0 5px 0 #1c7d60, 0 10px 20px rgb(16 112 86 / 0.22);
+  }
+  .auth-form-panel .btn-primary:active:not(:disabled) {
+    background: #218265;
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #1c7d60, 0 3px 8px rgb(16 112 86 / 0.18);
+  }
+  .auth-form-panel .auth-form-content footer a,
+  .auth-form-panel .auth-form-content a {
+    color: #087c67;
+  }
+  .auth-form-panel .auth-form-content a:hover {
+    color: #087c67;
+  }
+  @media (min-width: 1024px) {
+    .auth-form-content > div {
+      max-height: calc(100dvh - 2.5rem);
+    }
+    .auth-form-fields {
+      margin-top: 1.25rem;
+    }
+  }
+
+  /* Laptop pendek: rapatkan isi form agar scroll tetap ringan. */
+  @media (min-width: 1024px) and (max-height: 860px) {
+    .auth-form-scroll {
+      padding: 1.25rem 1.5rem;
+    }
+    .auth-form-content p.mt-3 {
+      margin-top: 0.5rem;
+    }
+    .auth-form-fields {
+      margin-top: 0.85rem;
+    }
+    .auth-form-fields form.space-y-4 > * + * {
+      margin-top: 0.55rem;
+    }
+    .auth-form-panel .field {
+      min-height: 2.5rem;
+      padding-top: 0.4rem;
+      padding-bottom: 0.4rem;
+    }
+    .auth-form-scroll > p:last-child {
+      margin-top: 0.85rem;
+    }
+  }
+
   .landing-hero::before,
   .landing-hero::after {
     position: absolute;

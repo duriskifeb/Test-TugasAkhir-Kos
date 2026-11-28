@@ -1,50 +1,41 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { CheckCircle2, X, XCircle } from "lucide-react";
-import { Logo } from "./Logo";
-import { AuthIllustration } from "./AuthIllustration";
 
 export function AuthShell({
   title,
   subtitle,
   footer,
-  aside,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   subtitle: string;
   footer: ReactNode;
-  aside: { title: string; text: string };
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-dvh bg-white lg:grid lg:grid-cols-2 lg:gap-5 lg:p-5">
-      <div className="flex min-h-dvh flex-col px-5 py-6 sm:px-10 lg:min-h-[calc(100dvh-2.5rem)] lg:px-8 lg:py-4 xl:px-12">
-        <Logo />
-        <div className="flex flex-1 items-center justify-center py-10">
-          <div className="w-full max-w-md">
-            <h1 className="text-center font-display text-3xl font-bold tracking-tight text-balance text-gray-900 sm:text-4xl">
-              {title}
-            </h1>
-            <p className="mx-auto mt-3 max-w-sm text-center text-gray-600">{subtitle}</p>
-            <div className="mt-10">{children}</div>
-            <p className="mt-6 text-center text-sm text-gray-600">{footer}</p>
+    <div className="auth-shell flex min-h-dvh items-center justify-center px-5 py-10 lg:h-dvh lg:overflow-hidden lg:py-5">
+      <div className="auth-form-panel flex w-full max-w-md flex-col">
+        <div className="auth-form-content">
+          <div>
+            <div className="auth-form-scroll">
+              <h1 className="text-center font-display text-3xl font-bold tracking-tight text-balance text-gray-900 sm:text-4xl">
+                {title}
+              </h1>
+              <p className="mx-auto mt-3 max-w-sm text-center text-gray-600">{subtitle}</p>
+              <div className="auth-form-fields mt-10">{children}</div>
+              <p className="mt-6 text-center text-sm text-gray-600">{footer}</p>
+            </div>
+            <div className="auth-legal">
+              <span>&copy; 2026 Build Kos</span>
+              <span aria-hidden className="size-1 rounded-full bg-emerald-500" />
+              <Link href="/kebijakan-privasi" className="hover:text-emerald-800 hover:underline">
+                Kebijakan Privasi
+              </Link>
+            </div>
           </div>
         </div>
-        <div className="flex items-center justify-between gap-4 text-sm text-gray-600">
-          <p>&copy; 2026 Build Kos</p>
-          <Link href="/kebijakan-privasi" className="hover:text-gray-900 hover:underline">
-            Kebijakan Privasi
-          </Link>
-        </div>
       </div>
-
-      <aside
-        aria-hidden
-        className="relative hidden self-start overflow-hidden rounded-2xl bg-primary lg:sticky lg:top-5 lg:block lg:h-[calc(100dvh-2.5rem)]"
-      >
-        <AuthIllustration title={aside.title} text={aside.text} />
-      </aside>
     </div>
   );
 }

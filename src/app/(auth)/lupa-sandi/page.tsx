@@ -36,10 +36,6 @@ export default function ForgotPasswordPage() {
     <AuthShell
       title="Lupa Kata Sandi"
       subtitle="Masukkan email akun Anda. Kami akan mengirim tautan untuk mengatur kata sandi baru."
-      aside={{
-        title: "Akun Anda bisa dipulihkan dalam beberapa langkah.",
-        text: "Tautan pemulihan dikirim ke email yang Anda gunakan saat mendaftar.",
-      }}
       footer={
         <>
           Ingat kata sandi?{" "}

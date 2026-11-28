@@ -70,10 +70,6 @@ export default function ResetPasswordPage() {
     <AuthShell
       title="Atur Kata Sandi Baru"
       subtitle="Masukkan kata sandi baru untuk akun Anda."
-      aside={{
-        title: "Satu langkah lagi untuk kembali masuk.",
-        text: "Pilih kata sandi baru yang mudah Anda ingat dan sulit ditebak orang lain.",
-      }}
       footer={
         <>
           Kembali ke{" "}

@@ -20,15 +20,15 @@ const occupancy = 8 / 12;
 
 export function AuthIllustration({ title, text }: { title: string; text: string }) {
   return (
-    <div className="flex h-full flex-col justify-center gap-8 px-10 py-10 xl:px-14">
-      <div>
+    <div className="auth-illustration flex h-full flex-col justify-center gap-8 px-10 py-10 xl:px-14">
+      <div className="auth-promo-copy">
         <h2 className="max-w-md font-display text-3xl font-semibold tracking-tight text-balance text-white xl:text-4xl">
           {title}
         </h2>
         <p className="mt-4 max-w-md text-white/90 [@media(max-height:680px)]:hidden">{text}</p>
       </div>
 
-      <div aria-hidden className="pointer-events-none select-none pr-3">
+      <div aria-hidden className="pointer-events-none select-none">
         <div className="rounded-xl bg-white p-4 text-gray-900 shadow-pop">
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-lg bg-primary p-3 text-white">
@@ -62,7 +62,7 @@ export function AuthIllustration({ title, text }: { title: string; text: string 
               </div>
             </div>
 
-            <div className="-mr-7 hidden w-40 shrink-0 rounded-xl border border-gray-200 bg-white p-3 shadow-pop xl:block">
+            <div className="hidden w-40 shrink-0 rounded-xl border border-gray-200 bg-white p-3 shadow-pop xl:block">
               <p className="text-xs font-semibold text-gray-600">Tingkat hunian</p>
               <div className="relative mt-2">
                 <svg viewBox="0 0 100 56" className="w-full">
