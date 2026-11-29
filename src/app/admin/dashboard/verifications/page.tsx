@@ -59,7 +59,7 @@ export default async function AdminVerificationsPage() {
                     <div className="flex gap-2">
                       <button 
                         type="submit"
-                        className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2"
+                        className="btn btn-primary"
                       >
                         <CheckCircle2 className="w-4 h-4" /> Verifikasi & Setujui
                       </button>

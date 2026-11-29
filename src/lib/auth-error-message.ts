@@ -1,4 +1,4 @@
-type AuthErrorContext = "login" | "register";
+type AuthErrorContext = "login" | "register" | "oauth";
 
 function getErrorDetails(error: unknown): {
   code?: string;
@@ -17,6 +17,30 @@ function getErrorDetails(error: unknown): {
 
 export function getAuthErrorMessage(error: unknown, context: AuthErrorContext): string {
   const { code, status, message } = getErrorDetails(error);
+  const detail = (message ?? "").toLowerCase();
+
+  if (context === "oauth") {
+    if (/provider is not enabled|unsupported provider/i.test(detail)) {
+      return "Login Google belum tersedia. Hubungi administrator untuk mengaktifkan provider Google.";
+    }
+    if (
+      /already|linked|in use|exists/i.test(detail) ||
+      code === "email_exists" ||
+      code === "user_already_exists"
+    ) {
+      return "Akun Google ini sudah digunakan. Silakan masuk memakai metode yang sama seperti sebelumnya, atau hubungi administrator jika ini bukan akun Anda.";
+    }
+    if (/cancel|access_denied|popup/i.test(detail)) {
+      return "Proses login Google dibatalkan. Silakan coba lagi.";
+    }
+    if (/redirect|callback/i.test(detail)) {
+      return "Pengalihan login Google belum dikonfigurasi dengan benar. Hubungi administrator.";
+    }
+    if (/client|secret|credential/i.test(detail)) {
+      return "Konfigurasi Google belum lengkap. Hubungi administrator.";
+    }
+    return "Login Google belum berhasil. Silakan coba lagi atau masuk memakai email dan kata sandi.";
+  }
 
   switch (code) {
     case "invalid_credentials":

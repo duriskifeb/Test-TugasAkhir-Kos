@@ -1,11 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Building,
-  Building2,
   PlusCircle,
   Check,
   CheckCircle,
@@ -271,9 +270,13 @@ export default function DaftarKosCabangPage() {
             </div>
 
             <div className="flex items-start gap-4">
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary text-white">
-                <Building2 className="size-6" />
-              </span>
+              <Image
+                src="/Icon-add-kos.png"
+                alt=""
+                width={44}
+                height={44}
+                className="size-11 shrink-0 object-contain"
+              />
               <div>
                 <h2 className="font-display text-2xl font-bold tracking-tight text-gray-900">
                   Daftarkan Cabang Kos Baru
@@ -386,7 +389,7 @@ export default function DaftarKosCabangPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <Building className="w-6 h-6 text-primary" /> Daftarkan Kos Cabang Baru
+            <Image src="/Icon-add-kos.png" alt="" width={24} height={24} className="size-6 object-contain" /> Daftarkan Kos Cabang Baru
           </h1>
           <p className="text-gray-500 mt-1">
             Tambahkan cabang baru untuk memperluas pengelolaan properti kos Anda.
@@ -541,9 +544,13 @@ export default function DaftarKosCabangPage() {
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-gray-200 p-8 text-center space-y-4 shadow-sm">
-          <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-primary-soft text-primary">
-            <Building className="w-7 h-7" />
-          </div>
+          <Image
+            src="/Icon-add-kos.png"
+            alt=""
+            width={40}
+            height={40}
+            className="mx-auto size-10 object-contain"
+          />
           <div>
             <h3 className="text-lg font-bold text-gray-900">Belum Ada Cabang Kos</h3>
             <p className="text-sm text-gray-500 mt-1 max-w-md mx-auto">

@@ -13,6 +13,7 @@ type GateTenant = {
 };
 
 const REVISION_ROUTE = /^\/dashboard\/houses\/([0-9a-f-]+)\/revision\/?$/i;
+const PROFILE_ROUTE = /^\/dashboard\/profile\/?$/i;
 
 /**
  * Layout induk tidak di-render ulang saat client-side navigation, sehingga nilai
@@ -43,8 +44,11 @@ export function DashboardGate({
         (tenant) => tenant.id === revisionRoute[1] && tenant.status === "NEEDS_REVISION",
       ),
   );
+  // Profil adalah data akun, bukan fitur kos — tetap bisa dibuka walau kos
+  // belum terverifikasi atau akses kos dicabut.
+  const canOpenProfile = PROFILE_ROUTE.test(pathname);
   const isDashboardLocked = Boolean(
-    isRevoked || (boardingHouse && boardingHouse.status !== "VERIFIED" && !canOpenRevision),
+    !canOpenProfile && (isRevoked || (boardingHouse && boardingHouse.status !== "VERIFIED" && !canOpenRevision)),
   );
   const waitingForAdmin = allTenants.some((tenant) => tenant.status !== "VERIFIED");
   const revokedTenant = allTenants.find((tenant) => tenant.status === "REVOKED");

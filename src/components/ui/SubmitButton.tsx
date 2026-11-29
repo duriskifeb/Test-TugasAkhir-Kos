@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 export function SubmitButton({ 
   label = "Submit", 
   pendingLabel = "Menyimpan...",
-  className = "w-full py-2 px-4 bg-primary hover:bg-primary-hover text-white font-medium rounded-lg transition-colors flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed"
+  className = "btn btn-primary w-full"
 }: { 
   label?: string;
   pendingLabel?: string;

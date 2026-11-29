@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, Check, Loader2 } from "lucide-react";
+import Image from "next/image";
+import { Check, Loader2 } from "lucide-react";
 import { setupBoardingHouse } from "@/app/(dashboard)/dashboard/actions";
 import { createClient } from "@/lib/supabase/client";
 import { removeSkuDocument, uploadSkuDocument } from "@/lib/sku-document";
@@ -182,9 +183,13 @@ export function OnboardingWizard({
         {/* Kepala: judul dan penanda langkah, tidak ikut digulir */}
         <div className="shrink-0 border-b border-gray-200 bg-primary-soft px-5 py-5 sm:px-8">
           <div className="flex items-start gap-4">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-primary text-white">
-              <Building2 className="size-6" />
-            </span>
+            <Image
+              src="/Icon-add-kos.png"
+              alt=""
+              width={44}
+              height={44}
+              className="size-11 shrink-0 object-contain"
+            />
             <div>
               <h2 id="onboarding-title" className="font-display text-2xl font-bold tracking-tight text-gray-900">
                 Daftarkan Kos Anda

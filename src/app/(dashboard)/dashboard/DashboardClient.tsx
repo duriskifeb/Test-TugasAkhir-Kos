@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   BedDouble,
 } from "lucide-react";
+import Image from "next/image";
 import { useState } from "react";
 import { OnboardingWizard } from "@/components/dashboard/OnboardingWizard";
 import { StatusLegend } from "@/components/ui/StatusTile";
@@ -22,7 +23,7 @@ export function DashboardClient({
   role = "tenant",
   metrics,
 }: {
-  boardingHouse: { id: string; status: string } | null;
+  boardingHouse: { id: string; status: string; name?: string } | null;
   userName: string;
   role?: string;
   metrics?: {
@@ -56,19 +57,27 @@ export function DashboardClient({
     return (
       <div className="flex min-h-[80dvh] flex-1 flex-col items-center justify-center p-6 text-center">
         {!isWizardOpen && (
-          <>
-            <span className="tile tile-available mb-6 flex w-20 items-center justify-center">
-              <Home className="relative z-10 size-8 text-primary" />
-            </span>
-            <p className="mb-2 text-sm font-semibold text-primary">Selamat datang, {userName}</p>
-            <h1 className="mb-3 font-display text-3xl font-bold tracking-tight text-gray-900">
+          <div className="mb-8 w-full max-w-xl rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-sm">
+            <div className="flex flex-col items-center justify-center gap-2">
+              <Image
+                src="/Icon-add-kos.png"
+                alt=""
+                width={64}
+                height={64}
+                className="size-16 shrink-0 object-contain"
+              />
+              <p className="font-display text-2xl font-bold tracking-tight text-emerald-700 sm:text-3xl">
+                Selamat datang, {userName}
+              </p>
+            </div>
+            <h1 className="mt-4 font-display text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">
               Daftarkan kos pertama Anda
             </h1>
-            <p className="mb-8 max-w-md text-base text-gray-600">
+            <p className="mt-2 text-base text-gray-600">
               Mulai dengan mendaftarkan properti kos Anda. Setelah itu menu di samping terbuka, dan Anda bisa mengelola
               kamar, laporan, staf, dan website kos.
             </p>
-          </>
+          </div>
         )}
         {isWizardOpen ? (
           <div className="w-full text-left">
@@ -139,13 +148,24 @@ export function DashboardClient({
         </div>
       )}
 
-      {/* Page Header */}
-      <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-gray-900">Selamat datang, {userName}</h1>
-          <p className="mt-1 text-gray-600">Berikut ringkasan operasional kos Anda hari ini.</p>
+      {/* Kartu sambutan */}
+      <div className="mb-8 flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2">
+          <Image
+            src="/Icon-add-kos.png"
+            alt=""
+            width={64}
+            height={64}
+            className="size-16 shrink-0 object-contain"
+          />
+          <div>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-emerald-700 sm:text-3xl">
+              Selamat datang di {boardingHouse?.name?.trim() || "Kos Anda"}
+            </h1>
+            <p className="mt-1 text-sm text-gray-600">Berikut ringkasan operasional kos Anda hari ini.</p>
+          </div>
         </div>
-        <div className="flex items-center gap-2 self-start rounded-lg border border-gray-200 bg-white px-3 py-2">
+        <div className="flex items-center gap-2 self-start rounded-lg border border-gray-200 bg-white px-3 py-2 sm:self-auto">
           <Calendar className="size-4 text-gray-500" />
           <span className="text-sm font-medium text-gray-700">
             {new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}

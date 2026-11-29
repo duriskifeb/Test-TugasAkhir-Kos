@@ -6,6 +6,7 @@ import { BookingModal } from "./BookingModal";
 import { EditableField } from "@/components/builder/EditableField";
 import { PreviewImage } from "@/components/builder/PreviewImage";
 import { PreviewLiveBridge } from "@/components/builder/PreviewLiveBridge";
+import { KosMap } from "@/components/KosMap";
 import {
   facilityGroups,
   formatSize,
@@ -131,6 +132,13 @@ export default async function PublicTenantPage(props: {
   const rules = parseRules(tenant.rules);
   const ruleLines = rules ? rulesToLines(rules) : [];
   const hasCoords = typeof tenant.latitude === "number" && typeof tenant.longitude === "number";
+  const location = hasCoords
+    ? {
+        latitude: tenant.latitude as number,
+        longitude: tenant.longitude as number,
+        accuracy: typeof tenant.location_accuracy === "number" ? tenant.location_accuracy : null,
+      }
+    : null;
   const hasInfo = !!tenant.landmark || hasCoords || facilityList.length > 0 || ruleLines.length > 0;
 
   // 4. Ambil data kamar aktif
@@ -418,16 +426,35 @@ export default async function PublicTenantPage(props: {
                       {tenant.landmark}
                     </p>
                   )}
-                  {hasCoords && (
-                    <a
-                      href={`https://www.openstreetmap.org/?mlat=${tenant.latitude}&mlon=${tenant.longitude}#map=17/${tenant.latitude}/${tenant.longitude}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
-                    >
-                      <MapPin className="size-4" />
-                      Lihat di peta
-                    </a>
+                  {location && (
+                    <>
+                      <div className="mt-4 overflow-hidden rounded-xl border border-gray-200">
+                        <KosMap
+                          latitude={location.latitude}
+                          longitude={location.longitude}
+                          accuracy={location.accuracy}
+                          name={tenant.name}
+                        />
+                      </div>
+                      <a
+                        href={`https://www.openstreetmap.org/?mlat=${location.latitude}&mlon=${location.longitude}#map=17/${location.latitude}/${location.longitude}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
+                      >
+                        <MapPin className="size-4" />
+                        Lihat di peta
+                      </a>
+                      <a
+                        href={`https://www.google.com/maps/search/?api=1&query=${location.latitude},${location.longitude}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
+                      >
+                        <MapPin className="size-4" />
+                        Lihat di Google Maps
+                      </a>
+                    </>
                   )}
                   <Link
                     href="/peta"

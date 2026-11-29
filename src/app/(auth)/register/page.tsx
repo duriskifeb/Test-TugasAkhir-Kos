@@ -58,6 +58,8 @@ export default function RegisterPage() {
       nextErrors.email = "Email wajib diisi.";
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       nextErrors.email = "Harap menggunakan @ pada alamat email.";
+    } else if (!email.trim().toLowerCase().endsWith("@gmail.com")) {
+      nextErrors.email = "Harap menggunakan email Google (@gmail.com).";
     }
     if (!password) {
       nextErrors.password = "Kata sandi wajib diisi.";
@@ -219,7 +221,7 @@ export default function RegisterPage() {
             }}
             aria-invalid={Boolean(fieldErrors.email)}
             aria-describedby={fieldErrors.email ? "email-error" : undefined}
-            placeholder="nama@email.com"
+            placeholder="nama@gmail.com"
             className="field"
           />
           {fieldErrors.email && (

@@ -99,7 +99,7 @@ export default async function DashboardLayout({
   const hasRevokedTenant = allTenants.some((tenant) => tenant.status === "REVOKED");
 
   return (
-    <div className="min-h-dvh bg-gray-50 font-sans text-gray-900">
+    <div className="app-shell min-h-dvh bg-white font-sans text-gray-900">
       <div className="fixed inset-y-0 left-0 z-30 hidden w-56 md:block">
         <Sidebar hasBoardingHouse={hasBoardingHouse} isRevoked={hasRevokedTenant} role={role} />
       </div>

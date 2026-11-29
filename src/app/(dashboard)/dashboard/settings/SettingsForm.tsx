@@ -1,8 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import { KosMap, type PickedPlace } from "@/components/dashboard/onboarding/KosMap";
+import type { PickedLocation } from "@/components/LocationPicker";
 import { updateTenantProfile } from "./actions";
+
+const LocationPicker = dynamic(() => import("@/components/LocationPicker").then((module) => module.LocationPicker), {
+  ssr: false,
+});
 import {
   Loader2,
   Save,
@@ -47,7 +52,12 @@ export function SettingsForm({ tenant }: { tenant: any }) {
 
   const [detecting, setDetecting] = useState(false);
   const [liveAccuracy, setLiveAccuracy] = useState<number | null>(null);
+  const [readingCount, setReadingCount] = useState(0);
   const [hasDetected, setHasDetected] = useState(false);
+  const [needsPinConfirmation, setNeedsPinConfirmation] = useState(false);
+  const [pinConfirmed, setPinConfirmed] = useState(false);
+  // Deteksi GPS mengganti key supaya peta pasang ulang dari koordinat terbaru.
+  const [locationKey, setLocationKey] = useState(0);
   const [locationMessage, setLocationMessage] = useState<{
     type: "success" | "warning" | "error";
     text: string;
@@ -112,15 +122,16 @@ export function SettingsForm({ tenant }: { tenant: any }) {
   }
 
   // Pin dari peta dipilih manual, jadi akurasi GPS tidak lagi relevan.
-  // KosMap memanggil onPick lebih dari sekali (sebelum/sesudah reverse geocode),
-  // sehingga alamat hanya ditimpa bila teksnya benar-benar tersedia.
-  function handleMapPick(place: PickedPlace) {
+  // LocationPicker memanggil onPick lebih dari sekali (sebelum/sesudah reverse
+  // geocode), sehingga alamat hanya ditimpa bila teksnya benar-benar tersedia.
+  function handleMapPick(place: PickedLocation) {
     setLatitudeInput(String(place.lat));
     setLongitudeInput(String(place.lng));
     setAccuracy(null);
     setLocationUpdatedAt(new Date().toISOString());
     setLocationMessage(null);
     setSuggestedAddress(null);
+    setPinConfirmed(false);
 
     const pickedAddress = [place.street, place.region].filter(Boolean).join(", ");
     if (pickedAddress) setAddress(pickedAddress);
@@ -138,8 +149,11 @@ export function SettingsForm({ tenant }: { tenant: any }) {
     stopWatching();
     setDetecting(true);
     setLiveAccuracy(null);
+    setReadingCount(0);
     setLocationMessage(null);
     setSuggestedAddress(null);
+    setNeedsPinConfirmation(false);
+    setPinConfirmed(false);
 
     let best: { latitude: number; longitude: number; accuracy: number } | null = null;
     let settled = false;
@@ -158,33 +172,48 @@ export function SettingsForm({ tenant }: { tenant: any }) {
         return;
       }
 
+      // Akurasi > 50 m ditolak: koordinat yang meleset tidak boleh menimpa
+      // titik kos yang sudah benar.
+      if (best.accuracy > 50) {
+        setLocationMessage({
+          type: "error",
+          text: "Tidak akurat — ulangi deteksi di luar ruangan.",
+        });
+        return;
+      }
+
       setHasDetected(true);
       setLatitudeInput(String(best.latitude));
       setLongitudeInput(String(best.longitude));
       setAccuracy(best.accuracy);
       setLocationUpdatedAt(new Date().toISOString());
+      setLocationKey((key) => key + 1);
 
-      if (best.accuracy > 50) {
+      if (best.accuracy >= 20) {
+        setNeedsPinConfirmation(true);
+        setPinConfirmed(false);
         setLocationMessage({
           type: "warning",
-          text: `Akurasi masih di atas 50 meter (±${Math.round(best.accuracy)} m). Coba di luar ruangan atau dekat jendela, lalu deteksi ulang. Untuk hasil presisi, isi koordinat manual dari Google Maps.`,
+          text: `Cukup (±${Math.round(best.accuracy)} m) — disarankan geser pin di peta, lalu konfirmasi sebelum simpan.`,
         });
-        return;
+      } else {
+        setNeedsPinConfirmation(false);
+        setPinConfirmed(false);
+        setLocationMessage({
+          type: "success",
+          text: `Akurat — lokasi terdeteksi dengan akurasi ±${Math.round(best.accuracy)} m.`,
+        });
       }
-
-      setLocationMessage({
-        type: "success",
-        text: `Lokasi terdeteksi dengan akurasi ±${Math.round(best.accuracy)} m.`,
-      });
       void fetchSuggestedAddress(best.latitude, best.longitude);
     }
 
     function onSuccess(position: GeolocationPosition) {
       const { latitude, longitude, accuracy: currentAccuracy } = position.coords;
+      setReadingCount((count) => count + 1);
       if (!best || currentAccuracy < best.accuracy) {
         best = { latitude, longitude, accuracy: currentAccuracy };
-        // Tampilkan akurasi terbaik sejauh ini sebagai progres langsung.
-        setLiveAccuracy(currentAccuracy);
+        // Progres: akurasi terbaik sejauh ini, bukan bacaan terakhir.
+        setLiveAccuracy(best.accuracy);
       }
       // Hentikan lebih awal begitu dapat fix yang benar-benar presisi.
       if (currentAccuracy <= 20) finish();
@@ -222,6 +251,10 @@ export function SettingsForm({ tenant }: { tenant: any }) {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (needsPinConfirmation && !pinConfirmed) {
+      setMessage({ type: "error", text: "Periksa dan konfirmasi pin di peta sebelum menyimpan." });
+      return;
+    }
     setLoading(true);
     setMessage(null);
 
@@ -314,8 +347,8 @@ export function SettingsForm({ tenant }: { tenant: any }) {
           {detecting && (
             <p role="status" aria-live="polite" className="mt-2 text-xs text-primary">
               {liveAccuracy !== null
-                ? `Mencari sinyal GPS... akurasi saat ini ±${Math.round(liveAccuracy)} m`
-                : "Mencari sinyal GPS..."}
+                ? `Mencari sinyal GPS... ${readingCount} bacaan terkumpul, akurasi terbaik ±${Math.round(liveAccuracy)} m`
+                : `Mencari sinyal GPS... ${readingCount} bacaan terkumpul`}
             </p>
           )}
 
@@ -379,14 +412,16 @@ export function SettingsForm({ tenant }: { tenant: any }) {
             <MapPin className="w-4 h-4 text-gray-500" />
             Peta Lokasi Kos
           </label>
-          <KosMap
+          <LocationPicker
+            key={locationKey}
             latitude={hasCoords ? parsedLatitude : null}
             longitude={hasCoords ? parsedLongitude : null}
+            accuracy={accuracy}
             onPick={handleMapPick}
           />
           <p className="mt-2 text-xs text-gray-500">
-            Cari nama jalan/area atau klik peta, lalu geser pin tepat ke bangunan kos. Titik inilah yang dipakai
-            tautan peta di halaman publik.
+            Deteksi paling akurat dari HP di luar ruangan dengan izin lokasi presisi (bukan perkiraan). Klik peta atau
+            geser pin tepat ke bangunan kos — titik inilah yang dipakai di halaman publik dan `/peta`.
           </p>
         </div>
 
@@ -439,15 +474,28 @@ export function SettingsForm({ tenant }: { tenant: any }) {
         </div>
       </div>
 
-      <div className="flex justify-end pt-4 border-t border-gray-100">
-        <button
-          type="submit"
-          disabled={loading}
-          className="btn btn-primary"
-        >
-          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          Simpan Perubahan
-        </button>
+      <div className="space-y-4 border-t border-gray-100 pt-4">
+        {needsPinConfirmation && (
+          <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            <input
+              type="checkbox"
+              checked={pinConfirmed}
+              onChange={(event) => setPinConfirmed(event.target.checked)}
+              className="mt-0.5 size-4 shrink-0"
+            />
+            <span>Saya sudah memeriksa pin di peta dan menyetujui lokasi kos ini.</span>
+          </label>
+        )}
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={loading || (needsPinConfirmation && !pinConfirmed)}
+            className="btn btn-primary"
+          >
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            Simpan Perubahan
+          </button>
+        </div>
       </div>
     </form>
   );

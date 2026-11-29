@@ -20,7 +20,7 @@ export default async function DashboardPage() {
 
   const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
   const role = profile?.role === "staff" || staffTenantId ? "staff" : profile?.role || "owner";
-  let boardingHouse: { id: string; status: string } | null = null;
+  let boardingHouse: { id: string; status: string; name?: string } | null = null;
   let tenantId = null;
 
   if (role === "staff") {
@@ -28,18 +28,18 @@ export default async function DashboardPage() {
       tenantId = staffTenantId;
       const { data: tenantData } = await supabase
         .from("tenants")
-        .select("id, status")
+        .select("id, status, name")
         .eq("id", tenantId)
         .maybeSingle();
       if (tenantData) {
-        boardingHouse = { id: tenantData.id, status: tenantData.status ?? "UNVERIFIED" };
+        boardingHouse = { id: tenantData.id, status: tenantData.status ?? "UNVERIFIED", name: tenantData.name };
       }
     }
   } else {
     // OWNER LOGIC: Retrieve the correct active tenant from cookie or fallback to first tenant
     const { data: allTenants } = await supabase
       .from("tenants")
-      .select("id, status")
+      .select("id, status, name")
       .eq("owner_id", user.id)
       .order("created_at", { ascending: true });
       
@@ -59,7 +59,7 @@ export default async function DashboardPage() {
         activeTenant = allTenants[0];
       }
 
-      boardingHouse = { id: activeTenant.id, status: activeTenant.status ?? "UNVERIFIED" };
+      boardingHouse = { id: activeTenant.id, status: activeTenant.status ?? "UNVERIFIED", name: activeTenant.name };
       tenantId = activeTenant.id;
     }
   }

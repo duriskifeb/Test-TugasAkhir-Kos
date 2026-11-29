@@ -1,6 +1,7 @@
 "use client";
 
-import { Home, Plus, Building, MapPin, Ban, CheckCircle, Clock } from "lucide-react";
+import Image from "next/image";
+import { Plus, Building, MapPin, Ban, CheckCircle, Clock } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createCabangBaru } from "./actions";
@@ -106,9 +107,13 @@ export function HousesClient({
         </div>
       ) : (
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-12 flex flex-col items-center justify-center text-center">
-          <div className="w-16 h-16 bg-purple-50 rounded-full flex items-center justify-center mb-4">
-            <Home className="w-8 h-8 text-purple-600" />
-          </div>
+          <Image
+            src="/Icon-add-kos.png"
+            alt=""
+            width={40}
+            height={40}
+            className="mx-auto mb-4 size-10 object-contain"
+          />
           <h3 className="text-lg font-bold text-gray-900 mb-2">Belum Ada Cabang</h3>
           <p className="text-gray-500 max-w-md">
             Anda belum memiliki properti kos yang terdaftar. Klik tombol Tambah Cabang untuk memulai.

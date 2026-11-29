@@ -27,7 +27,7 @@ export default async function AdminLayout({
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-gray-50 font-sans text-gray-900 md:flex-row">
+    <div className="app-shell flex h-dvh flex-col overflow-hidden bg-white font-sans text-gray-900 md:flex-row">
       <AdminSidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Topbar isAdmin={true} />

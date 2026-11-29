@@ -100,7 +100,7 @@ export function BookingsClient({ initialData }: { initialData: any[] }) {
               <button 
                 onClick={() => handleUpdateStatus(booking.id, 'approved')}
                 disabled={loadingId === booking.id}
-                className="py-2.5 px-4 rounded-xl text-sm font-bold bg-primary text-white shadow-md shadow-indigo-200 hover:bg-indigo-700 hover:-translate-y-0.5 transition-all disabled:opacity-50"
+                className="btn btn-primary"
               >
                 Terima
               </button>

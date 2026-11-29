@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createTenant } from "./actions";
+import Image from "next/image";
 import { Building2, Globe, AlertCircle, ArrowRight } from "lucide-react";
 
 export default function OnboardingPage() {
@@ -30,9 +31,13 @@ export default function OnboardingPage() {
         <div className="flex min-h-dvh items-center justify-center bg-gray-50 px-4 py-12">
             <div className="w-full max-w-md bg-white p-8 rounded-2xl shadow-xl border border-gray-100">
                 <div className="text-center mb-8">
-                    <div className="mx-auto w-12 h-12 bg-primary text-white rounded-xl flex items-center justify-center mb-4 shadow-sm">
-                        <Building2 className="w-6 h-6" />
-                    </div>
+                    <Image
+                        src="/Icon-add-kos.png"
+                        alt=""
+                        width={36}
+                        height={36}
+                        className="mx-auto mb-4 size-9 object-contain"
+                    />
                     <h2 className="text-2xl font-bold text-gray-900">Daftarkan Kos Anda</h2>
                     <p className="text-sm text-gray-500 mt-2">
                         Langkah pertama untuk mengelola kos dan membuat website promosi otomatis Anda.

@@ -1,6 +1,7 @@
 "use client";
 
-import { LogOut, ChevronDown, Home } from "lucide-react";
+import Link from "next/link";
+import { LogOut, ChevronDown, Home, UserRound } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -193,6 +194,17 @@ export function Topbar({
               <p className="truncate text-xs text-gray-500">{userProfile?.email || ""}</p>
             </div>
             <div className="py-1">
+              {!isAdmin && (role === "owner" || role === "staff") && (
+                <Link
+                  href="/dashboard/profile"
+                  role="menuitem"
+                  onClick={() => setIsDropdownOpen(false)}
+                  className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-primary-soft hover:text-primary"
+                >
+                  <UserRound className="size-4" />
+                  Profil
+                </Link>
+              )}
               <button
                 role="menuitem"
                 onClick={handleLogout}

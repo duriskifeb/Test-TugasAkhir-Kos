@@ -1,6 +1,7 @@
 const PHOTON = "https://photon.komoot.io";
 const NOMINATIM = "https://nominatim.openstreetmap.org";
 const OVERPASS = "https://overpass-api.de/api/interpreter";
+const OSRM = "https://router.project-osrm.org";
 const INDONESIA_BBOX = "95,-11.2,141.1,6.2";
 // Snap hanya bila bangunan benar-benar dekat. Kalau GPS meleset lebih jauh
 // dari ini, titik asli tetap dipakai agar tidak salah menempel ke bangunan lain.
@@ -15,6 +16,8 @@ export type Place = {
   region: string;
   hasRtRw: boolean;
 };
+
+export type RoadSnap = { lat: number; lng: number; distanceMeters: number };
 
 type PhotonFeature = {
   geometry?: { coordinates?: unknown };
@@ -278,6 +281,43 @@ export async function snapToNearestBuilding(
       }
     }
     return best;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Menempelkan titik ke jalan terdekat memakai OSRM Nearest (GRATIS, tanpa API key).
+ * Hasilnya hanya dipakai setelah owner menyetujui di UI — snap otomatis bisa
+ * menggeser kos yang memang berada di dalam bangunan agak masuk dari jalan.
+ * Gagal / tidak ada jalan → null, koordinat asli tetap dipakai.
+ */
+export async function snapToNearestRoad(lat: number, lng: number): Promise<RoadSnap | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(`${OSRM}/nearest/v1/driving/${lng},${lat}`, {
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+
+    const data = (await response.json()) as {
+      waypoints?: { location?: unknown; distance?: number }[];
+    };
+    const location = data.waypoints?.[0]?.location;
+    if (!Array.isArray(location) || typeof location[0] !== "number" || typeof location[1] !== "number") {
+      return null;
+    }
+
+    const [snappedLng, snappedLat] = location as [number, number];
+    const distance = data.waypoints?.[0]?.distance;
+    return {
+      lat: snappedLat,
+      lng: snappedLng,
+      distanceMeters: typeof distance === "number" ? distance : haversineMeters(lat, lng, snappedLat, snappedLng),
+    };
   } catch {
     return null;
   } finally {
