@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { MailCheck } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { AuthShell, AuthToast } from "@/components/ui/AuthShell";
 
@@ -12,7 +12,7 @@ export default function ForgotPasswordPage() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,13 +20,13 @@ export default function ForgotPasswordPage() {
     setLoading(true);
 
     try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo: `${window.location.origin}/atur-sandi-baru`,
       });
       if (resetError) throw resetError;
       setSent(true);
-    } catch (err: any) {
-      setError(err?.message || "Terjadi kesalahan yang tidak terduga.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Terjadi kesalahan yang tidak terduga.");
     } finally {
       setLoading(false);
     }
@@ -35,7 +35,7 @@ export default function ForgotPasswordPage() {
   return (
     <AuthShell
       title="Lupa Kata Sandi"
-      subtitle="Masukkan email akun Anda. Kami akan mengirim tautan untuk mengatur kata sandi baru."
+      subtitle="Masukkan email akun Anda — pemilik, staf, admin, atau penyewa. Kami akan mengirim tautan untuk mengatur kata sandi baru."
       footer={
         <>
           Ingat kata sandi?{" "}
