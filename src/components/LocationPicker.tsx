@@ -2,18 +2,19 @@
 
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Loader2, LocateFixed, Search } from "lucide-react";
 import { Circle, MapContainer, Marker, useMap, useMapEvents } from "react-leaflet";
 import { isInIndonesia, reversePlace, searchPlaces, type Place, type SearchResult } from "@/lib/geocode";
+import { parseMapInput } from "@/lib/parse-map-input";
 
 export type PickedLocation = {
   lat: number;
   lng: number;
   street: string;
   region: string;
-  /** Asal titik: hasil pencarian, GPS perangkat, atau pin yang digeser pemilik. */
-  source: "search" | "gps" | "manual_pin";
+  /** Asal titik: pencarian, GPS, pin manual, atau link Google Maps. */
+  source: "search" | "gps" | "manual_pin" | "maps_link";
   accuracy: number | null;
 };
 
@@ -28,6 +29,7 @@ const FINE_NUDGE_METERS = 3;
 const SEARCH_DEBOUNCE_MS = 350;
 const REVERSE_DEBOUNCE_MS = 500;
 const REVERSE_MIN_INTERVAL_MS = 1000;
+const MAP_LINK_FAILURE = "Tempel link panjang atau ketik koordinatnya.";
 const LISTBOX_ID = "location-picker-suggestions";
 const pinHtml =
   '<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;background:#2f5bdc;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 6px rgba(28,37,65,.35)"></div>';
@@ -138,6 +140,9 @@ export function LocationPicker({
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
+  const [linkInput, setLinkInput] = useState("");
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkMessage, setLinkMessage] = useState<string | null>(null);
 
   const mapRef = useRef<L.Map | null>(null);
   const pickRef = useRef(onPick);
@@ -215,6 +220,58 @@ export function LocationPicker({
     },
     [],
   );
+
+  async function handleLinkSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const raw = linkInput.trim();
+    if (!raw || linkBusy) return;
+
+    const candidate = /^https?:\/\//i.test(raw)
+      ? raw
+      : /^(maps\.app\.goo\.gl|goo\.gl|www\.google\.com|maps\.google\.com|google\.com)\//i.test(raw)
+        ? `https://${raw}`
+        : raw;
+
+    setLinkBusy(true);
+    setLinkMessage(null);
+    try {
+      let point = parseMapInput(candidate);
+      if (!point && /^https?:\/\//i.test(candidate)) {
+        const response = await fetch("/api/resolve-maps-link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: candidate }),
+        });
+        const data: unknown = await response.json();
+        const finalUrl =
+          typeof data === "object" && data !== null && "url" in data && typeof data.url === "string"
+            ? data.url
+            : null;
+        const serverMessage =
+          typeof data === "object" && data !== null && "error" in data && typeof data.error === "string"
+            ? data.error
+            : null;
+        if (!response.ok || !finalUrl) {
+          setLinkMessage(serverMessage ?? MAP_LINK_FAILURE);
+          return;
+        }
+        point = parseMapInput(finalUrl);
+      }
+
+      if (!point) {
+        setLinkMessage(MAP_LINK_FAILURE);
+        return;
+      }
+
+      notify(null);
+      placePin(point.lat, point.lng, "maps_link", null);
+      setLinkInput("");
+    } catch {
+      setLinkMessage(MAP_LINK_FAILURE);
+    } finally {
+      setLinkBusy(false);
+    }
+  }
 
   /** Area atau GPS kasar hanya menggeser tampilan, tidak pernah memasang pin. */
   const showAreaOnly = useCallback((lat: number, lng: number, text: string) => {
@@ -501,6 +558,37 @@ export function LocationPicker({
             <span className="hidden sm:inline">Lokasi saya</span>
           </button>
         </div>
+
+        <form onSubmit={handleLinkSubmit} className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <label htmlFor="maps-link-input" className="sr-only">
+            Tempel link Google Maps atau koordinat
+          </label>
+          <input
+            id="maps-link-input"
+            type="text"
+            value={linkInput}
+            onChange={(event) => {
+              setLinkInput(event.target.value);
+              if (linkMessage) setLinkMessage(null);
+            }}
+            placeholder="Tempel link Google Maps atau koordinat, mis. -7.2575, 112.7521"
+            autoComplete="off"
+            className="field min-w-0 flex-1"
+          />
+          <button
+            type="submit"
+            disabled={linkBusy || !linkInput.trim()}
+            className="btn btn-secondary shrink-0"
+          >
+            {linkBusy && <Loader2 aria-hidden className="size-4 animate-spin" />}
+            Pasang
+          </button>
+        </form>
+        {linkMessage && (
+          <p role="alert" className="mt-2 text-xs font-medium text-red-700">
+            {linkMessage}
+          </p>
+        )}
       </div>
 
       <div className="relative isolate h-64 w-full bg-gray-100 sm:h-72">
