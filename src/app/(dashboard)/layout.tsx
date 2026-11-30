@@ -49,9 +49,9 @@ export default async function DashboardLayout({
   }[] = [];
   let currentTenantId: string | null = null;
 
-  // Use the invitation record to identify staff accounts when a legacy profile has
-  // an incorrect role.
-  if (staffData && role !== "staff") {
+  // Undangan staf hanya dipakai bila peran profil belum jelas. Pemilik kos tetap
+  // owner walaupun emailnya masih tertinggal sebagai pengelola di tenant_staffs.
+  if (staffData && role !== "staff" && role !== "owner") {
     role = "staff";
   }
 
