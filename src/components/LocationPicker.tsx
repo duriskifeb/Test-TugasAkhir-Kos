@@ -913,6 +913,9 @@ export function LocationPicker({
                 title="QR kirim lokasi dari HP"
               />
             </div>
+            <p className="mt-2 break-all text-center text-[11px] leading-relaxed text-gray-500">
+              {`${handoff.origin}/lokasi/${handoff.token}`}
+            </p>
             <p className="mt-3 flex items-center justify-center gap-2 text-sm font-medium text-gray-700">
               <Loader2 aria-hidden className="size-4 animate-spin" />
               Menunggu lokasi dari HP...
