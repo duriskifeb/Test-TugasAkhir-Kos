@@ -18,6 +18,14 @@ import { ReturnForRevisionButton } from "../ReturnForRevisionButton";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const locationSourceLabels: Record<string, string> = {
+  gps: "GPS perangkat",
+  manual_pin: "Pin manual",
+  search: "Pencarian",
+  maps_link: "Link Maps",
+  phone_gps: "GPS HP",
+};
+
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
@@ -89,6 +97,18 @@ export default async function AdminVerifikasiDetailPage({ params }: { params: Pr
   const rules = parseRules(tenant.rules);
   const ruleLines = rules ? rulesToLines(rules) : [];
   const hasCoords = typeof tenant.latitude === "number" && typeof tenant.longitude === "number";
+  const locationSource = typeof tenant.location_source === "string" ? tenant.location_source : null;
+  const locationAccuracy =
+    typeof tenant.location_accuracy === "number" ? tenant.location_accuracy : null;
+  const locationWarningReasons: string[] = [];
+  if (!hasCoords) locationWarningReasons.push("Titik belum ditandai di peta.");
+  if (!locationSource) locationWarningReasons.push("Sumber titik belum tercatat.");
+  if (locationSource === "search") {
+    locationWarningReasons.push("Titik berasal dari hasil pencarian, bukan pin pada bangunan kos.");
+  }
+  if (locationAccuracy !== null && locationAccuracy > 50) {
+    locationWarningReasons.push(`Akurasi ±${Math.round(locationAccuracy)} m terlalu rendah.`);
+  }
   const images = ((gallery?.content as { images?: { url?: unknown }[] } | null)?.images ?? [])
     .map((i) => i?.url)
     .filter((u): u is string => typeof u === "string" && /^https?:\/\//.test(u));
@@ -204,7 +224,23 @@ export default async function AdminVerifikasiDetailPage({ params }: { params: Pr
               "Belum ditandai di peta"
             )}
           </Row>
+          <Row label="Sumber titik">
+            <span className="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-700">
+              {locationSource ? locationSourceLabels[locationSource] ?? locationSource : "Belum diketahui"}
+            </span>
+          </Row>
+          <Row label="Akurasi titik">
+            {locationAccuracy === null ? "Tidak tersedia" : `±${Math.round(locationAccuracy)} m`}
+          </Row>
         </dl>
+        {locationWarningReasons.length > 0 && (
+          <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-semibold">Periksa kembali titik lokasi sebelum menyetujui.</p>
+            <p className="mt-1">
+              {locationWarningReasons.join(" ")} Minta pemilik menggeser pin manual tepat ke bangunan kos.
+            </p>
+          </div>
+        )}
       </Card>
 
       <Card title="Bukti Surat Keterangan Usaha (SKU)">
