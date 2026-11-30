@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { saveWebsiteSettings } from "@/app/(dashboard)/dashboard/website-builder/actions";
+import { ThemeFields } from "./ThemeFields";
 import { 
-  Loader2, Save, LayoutTemplate, Type, Palette, 
+  Loader2, Save, LayoutTemplate, Type, Palette, Monitor, Smartphone, 
   CheckCircle2, GripVertical, Image as ImageIcon, BedDouble, ExternalLink
 } from "lucide-react";
 import { 
@@ -104,6 +105,13 @@ const TAB_TITLES: Record<string, string> = {
   layout: 'Susunan Layout',
 };
 
+// Halaman dirender selebar layar sungguhan lalu diperkecil agar pas di kolom preview.
+// Tanpa ini kolom yang sempit membuat halaman tampil seperti di HP.
+const PREVIEW_DEVICES = [
+  { id: "laptop", label: "Laptop", width: 1100, icon: Monitor },
+  { id: "hp", label: "HP", width: 390, icon: Smartphone },
+] as const;
+
 export function BuilderForm({ 
   tenant, 
   heroData,
@@ -130,6 +138,33 @@ export function BuilderForm({
   const [currentFrame, setCurrentFrame] = useState(() => ({ id: 0, url: `${previewUrl}?preview=0` }));
   const [incomingFrame, setIncomingFrame] = useState<{ id: number; url: string } | null>(null);
   const frameIdRef = useRef(0);
+
+  const [device, setDevice] = useState<(typeof PREVIEW_DEVICES)[number]["id"]>("laptop");
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [stage, setStage] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const node = stageRef.current;
+    if (!node) return;
+    // Di layar sempit, tampilan HP lebih terbaca daripada tampilan laptop yang sangat diperkecil.
+    if (window.innerWidth < 1024) setDevice("hp");
+    const observer = new ResizeObserver(([entry]) => {
+      setStage({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const deviceWidth = PREVIEW_DEVICES.find((d) => d.id === device)!.width;
+  const scale = stage.width ? Math.min(1, stage.width / deviceWidth) : 1;
+  const frameStyle: React.CSSProperties | undefined = stage.width
+    ? {
+        width: deviceWidth,
+        height: stage.height / scale,
+        left: Math.max(0, (stage.width - deviceWidth * scale) / 2),
+        transform: `scale(${scale})`,
+        transformOrigin: "top left",
+      }
+    : undefined;
   const frameRefs = useRef<Map<number, HTMLIFrameElement>>(new Map());
 
   const theme = tenant.theme || { primaryColor: "#2f5bdc", fontFamily: "Inter" };
@@ -455,37 +490,7 @@ export function BuilderForm({
           </h2>
 
           <div className={leftTab === 'theme' ? 'block' : 'hidden'}>
-            <div className="space-y-5">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Template Layout</label>
-                <select name="templateStyle" defaultValue={theme.templateStyle || "modern"} className="field" onChange={handleFieldChange}>
-                  <option value="modern">Modern (Tepi Melengkung, Bayangan Halus)</option>
-                  <option value="minimalist">Minimalis (Garis Tegas, Bersih)</option>
-                  <option value="bold">Bold (Kontras Tinggi, Elegan)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Warna Utama (Primary Color)</label>
-                <div className="flex items-center gap-3 bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <input 
-                    type="color" 
-                    name="primaryColor" 
-                    defaultValue={theme.primaryColor}
-                    className="w-8 h-8 rounded cursor-pointer border-0 p-0 bg-transparent"
-                    onChange={handleFieldChange}
-                  />
-                  <span className="text-sm text-gray-600 font-mono">{theme.primaryColor}</span>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Jenis Huruf (Font)</label>
-                <select name="fontFamily" defaultValue={theme.fontFamily} className="field" onChange={handleFieldChange}>
-                  <option value="Inter">Inter (Modern & Bersih)</option>
-                  <option value="Plus Jakarta Sans">Plus Jakarta Sans (Elegan)</option>
-                  <option value="Merriweather">Merriweather (Klasik Serif)</option>
-                </select>
-              </div>
-            </div>
+            <ThemeFields theme={theme} onChange={handleFieldChange} />
           </div>
 
           <div className={leftTab === 'hero' ? 'block' : 'hidden'}>
@@ -569,26 +574,50 @@ export function BuilderForm({
         </div>
       </div>
 
-      {/* TENGAH: halaman publik yang sama persis dengan tab baru, tanpa frame. */}
-      <div className="relative h-[520px] w-full overflow-hidden bg-white lg:h-auto lg:flex-1">
-        {[currentFrame, incomingFrame]
-          .filter((frame): frame is { id: number; url: string } => frame !== null)
-          .map((frame) => {
-            const isVisible = frame.id === currentFrame.id;
-            return (
-              <iframe
-                key={frame.id}
-                ref={attachFrameRef(frame.id)}
-                src={frame.url}
-                onLoad={isVisible ? undefined : () => handleIncomingLoad(frame.id)}
-                className={`absolute inset-0 h-full w-full border-0 bg-white ${
-                  isVisible ? "" : "pointer-events-none opacity-0"
+      {/* TENGAH: halaman publik yang sama persis dengan tab baru, diperkecil sesuai perangkat yang dipilih. */}
+      <div className="flex h-[520px] w-full min-w-0 flex-col bg-gray-100 lg:h-auto lg:flex-1">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 bg-white px-3 py-2">
+          <div role="group" aria-label="Tampilan preview" className="flex gap-1 rounded-lg bg-gray-100 p-1">
+            {PREVIEW_DEVICES.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setDevice(id)}
+                aria-pressed={device === id}
+                className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                  device === id ? "bg-white text-gray-900 shadow-card" : "text-gray-600 hover:text-gray-900"
                 }`}
-                title={isVisible ? "Live Preview" : "Live Preview (menyiapkan halaman)"}
-                sandbox="allow-scripts allow-same-origin"
-              />
-            );
-          })}
+              >
+                <Icon className="size-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] text-gray-600">
+            Lebar {deviceWidth} px{scale < 1 ? `, diperkecil ${Math.round(scale * 100)}%` : ""}
+          </span>
+        </div>
+        <div ref={stageRef} className="relative min-h-0 flex-1 overflow-hidden">
+          {[currentFrame, incomingFrame]
+            .filter((frame): frame is { id: number; url: string } => frame !== null)
+            .map((frame) => {
+              const isVisible = frame.id === currentFrame.id;
+              return (
+                <iframe
+                  key={frame.id}
+                  ref={attachFrameRef(frame.id)}
+                  src={frame.url}
+                  onLoad={isVisible ? undefined : () => handleIncomingLoad(frame.id)}
+                  style={frameStyle}
+                  className={`absolute top-0 left-0 h-full w-full max-w-none border-0 bg-white ${
+                    isVisible ? "" : "pointer-events-none opacity-0"
+                  }`}
+                  title={isVisible ? "Live Preview" : "Live Preview (menyiapkan halaman)"}
+                  sandbox="allow-scripts allow-same-origin"
+                />
+              );
+            })}
+        </div>
       </div>
 
       {/* KANAN: Galeri dan Susunan Layout */}

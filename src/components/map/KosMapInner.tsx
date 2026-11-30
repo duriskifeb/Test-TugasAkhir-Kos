@@ -29,7 +29,7 @@ export function KosMapInner({ latitude, longitude, accuracy, name }: KosMapInner
       scrollWheelZoom={false}
       dragging={false}
       zoomControl={false}
-      style={{ height: 300, width: "100%" }}
+      style={{ height: 380, width: "100%" }}
     >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'

@@ -20,6 +20,14 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { fontStacks } from "./builderFonts";
+import {
+  chipClass as chip,
+  chipTightClass as chipTight,
+  colorSwatches as swatches,
+  fontOptions,
+  swatchClass,
+  templateStyles as styles,
+} from "@/lib/builder-options";
 
 // Contoh interaktif Website Builder dengan opsi yang sama seperti builder asli.
 // Hanya ilustrasi: tidak menyimpan apa pun dan kembali ke awal saat halaman dimuat ulang.
@@ -28,25 +36,7 @@ type TemplateStyle = "modern" | "minimalist" | "bold";
 type FontName = "Inter" | "Plus Jakarta Sans" | "Merriweather";
 type SectionId = "hero" | "features" | "rooms" | "gallery";
 
-const styles: { value: TemplateStyle; label: string }[] = [
-  { value: "modern", label: "Modern" },
-  { value: "minimalist", label: "Minimalis" },
-  { value: "bold", label: "Bold" },
-];
-
-const fonts: { value: FontName; label: string; family: string }[] = [
-  { value: "Inter", label: "Inter", family: fontStacks["Inter"] },
-  { value: "Plus Jakarta Sans", label: "Plus Jakarta Sans", family: fontStacks["Plus Jakarta Sans"] },
-  { value: "Merriweather", label: "Merriweather", family: fontStacks["Merriweather"] },
-];
-
-const swatches = [
-  { name: "Biru", hex: "#2f5bdc" },
-  { name: "Hijau", hex: "#047857" },
-  { name: "Merah marun", hex: "#be123c" },
-  { name: "Oranye", hex: "#c2410c" },
-  { name: "Teal", hex: "#0f766e" },
-];
+const fonts = fontOptions.map((option) => ({ ...option, family: fontStacks[option.value] }));
 
 const sectionMeta: Record<SectionId, { title: string; icon: LucideIcon }> = {
   hero: { title: "Teks Pembuka (Hero)", icon: Type },
@@ -54,11 +44,6 @@ const sectionMeta: Record<SectionId, { title: string; icon: LucideIcon }> = {
   rooms: { title: "Daftar Kamar (Otomatis)", icon: BedDouble },
   gallery: { title: "Galeri Foto", icon: ImageIcon },
 };
-
-const chip =
-  "flex cursor-pointer items-center justify-center rounded-lg border border-gray-300 bg-white px-2 py-2 text-center text-xs font-semibold text-gray-700 transition-colors hover:border-gray-400 has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:checked]:text-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary";
-
-const chipTight = chip.replace("px-2", "px-1");
 
 // Teks tombol dipilih putih atau gelap, mana yang kontrasnya lebih baik terhadap warna pilihan.
 function readableOn(hex: string) {
@@ -225,7 +210,7 @@ export function WebsiteBuilderDemo() {
             {swatches.map((swatch) => (
               <label
                 key={swatch.hex}
-                className="grid size-8 cursor-pointer place-items-center rounded-full border-2 border-transparent has-[:checked]:border-gray-900 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"
+                className={swatchClass}
               >
                 <input
                   type="radio"

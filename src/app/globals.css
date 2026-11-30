@@ -199,6 +199,40 @@
     transform: translateY(3px);
     box-shadow: 0 1px 0 #1c7d60, 0 3px 8px rgb(16 112 86 / 0.18);
   }
+  /* Halaman publik kos: tombol utama mengikuti "Warna Utama" pemilik, bukan hijau aplikasi. */
+  .tenant-theme .btn-primary {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    box-shadow:
+      0 4px 0 color-mix(in srgb, var(--color-primary) 65%, #000),
+      0 8px 16px color-mix(in srgb, var(--color-primary) 22%, transparent);
+  }
+  .tenant-theme .btn-primary:hover:not(:disabled) {
+    background: var(--color-primary-hover);
+    box-shadow:
+      0 5px 0 color-mix(in srgb, var(--color-primary) 65%, #000),
+      0 10px 20px color-mix(in srgb, var(--color-primary) 26%, transparent);
+  }
+  .tenant-theme .btn-primary:active:not(:disabled) {
+    background: var(--color-primary-hover);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--color-primary) 65%, #000);
+  }
+  /* Poin daftar di halaman kos: ikon centang (bentuk circle-check Lucide) mengikuti warna tema. */
+  .tenant-theme .check-item {
+    position: relative;
+    padding-left: 2rem;
+  }
+  .tenant-theme .check-item::before {
+    content: "";
+    position: absolute;
+    top: 0.2em;
+    left: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    background: var(--color-primary);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
   .btn-secondary {
     background: #fff;
     color: var(--color-gray-800);
@@ -1030,12 +1064,12 @@
 }
 
 /*
- * Dashboard pemilik/staf + admin memakai "kanvas putih bersih" seperti landing:
+ * Dashboard pemilik/staf + admin (.app-shell) dan landing page (.landing-theme) memakai "kanvas putih bersih":
  * permukaan putih, seksi sangat terang, dan aksen hijau (#2aa47e / #087c67).
- * Variabel ditimpa hanya di dalam .app-shell agar landing, auth, dan halaman
- * publik tidak ikut berubah.
+ * Variabel ditimpa hanya di dalam dua kelas itu agar auth dan halaman publik kos tidak ikut berubah.
  */
-.app-shell {
+.app-shell,
+.landing-theme {
   --color-gray-50: #f6fbf7;
   --color-gray-100: #edf5ef;
   --color-gray-200: #dde9df;

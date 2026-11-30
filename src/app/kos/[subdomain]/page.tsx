@@ -1,11 +1,13 @@
 import { createClient } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { BedDouble, MapPin } from "lucide-react";
+import { BedDouble, Check, CircleCheck, MapPin, X } from "lucide-react";
 import { BookingModal } from "./BookingModal";
 import { EditableField } from "@/components/builder/EditableField";
 import { PreviewImage } from "@/components/builder/PreviewImage";
 import { PreviewLiveBridge } from "@/components/builder/PreviewLiveBridge";
+import { TenantHero } from "./TenantHero";
+import { looks, toTemplateStyle } from "./looks";
 import { KosMap } from "@/components/KosMap";
 import {
   facilityGroups,
@@ -173,39 +175,19 @@ export default async function PublicTenantPage(props: {
     return `https://wa.me/${cleanNumber}?text=${message}`;
   };
 
-  // Gaya template: modern, minimalist, bold
-  const templateStyle = theme.templateStyle || "modern";
-
-  const containerClass =
-    templateStyle === "minimalist"
-      ? "rounded-none border border-gray-300 bg-white"
-      : templateStyle === "bold"
-        ? "rounded-xl border-2 border-primary bg-white shadow-card"
-        : "rounded-xl border border-gray-200 bg-white shadow-card";
-
-  const buttonClass =
-    templateStyle === "minimalist"
-      ? "btn btn-lg w-full !rounded-none border-primary bg-white text-primary hover:bg-primary-soft"
-      : templateStyle === "bold"
-        ? "btn btn-primary btn-lg w-full border-2 border-primary"
-        : "btn btn-primary btn-lg w-full";
-
-  // Bentuk media mengikuti template yang dipilih pemilik di builder.
-  const mediaClass =
-    templateStyle === "minimalist"
-      ? "rounded-none"
-      : templateStyle === "bold"
-        ? "rounded-xl border-2 border-primary"
-        : "rounded-xl";
+  // Gaya template: modern, minimalist, bold (lihat looks.ts)
+  const templateStyle = toTemplateStyle(theme.templateStyle);
+  const look = looks[templateStyle];
+  const containerClass = look.card;
+  const buttonClass = look.button;
+  const mediaClass = look.media;
 
   return (
-    <div style={themeVars} className="flex min-h-dvh flex-col bg-gray-50 text-gray-900">
+    <div style={themeVars} className="tenant-theme flex min-h-dvh flex-col bg-gray-50 text-gray-900">
       {isBuilderPreview && <PreviewLiveBridge />}
       {/* Navbar */}
       <nav
-        className={`sticky top-0 z-40 flex h-16 items-center justify-between gap-4 bg-white px-5 md:px-12 ${
-          templateStyle === "minimalist" ? "border-b border-gray-300" : "border-b border-gray-200"
-        }`}
+        className={`sticky top-0 z-40 flex h-16 items-center justify-between gap-4 bg-white px-5 md:px-12 ${look.nav}`}
       >
         <div className="truncate text-xl font-bold text-primary">{tenant.name}</div>
         <div className="flex items-center gap-6 text-sm font-medium text-gray-600">
@@ -233,67 +215,33 @@ export default async function PublicTenantPage(props: {
       {sectionTypesToRender.map((type, index) => {
         if (type === "hero") {
           return (
-            <section key={`sec-${index}`} id="hero" className="scroll-mt-16 border-b border-primary-tint">
-              {heroImageUrl ? (
-                <div className="relative overflow-hidden bg-primary">
-                  <PreviewImage
-                    imageKey="galleryImage0"
-                    src={heroImageUrl}
-                    alt=""
-                    aria-hidden
-                    className="absolute inset-0 size-full object-cover"
-                  />
-                  <div
-                    aria-hidden
-                    className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/55 to-black/75"
-                  />
-                  <div className="relative mx-auto max-w-6xl px-5 py-24 text-center md:px-6 md:py-32">
-                    <EditableField as="h1" field="heroTitle" enabled={isBuilderPreview} className="mx-auto max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight text-white md:text-6xl">
-                      {heroSection.title}
-                    </EditableField>
-                    <EditableField as="p" field="heroSubtitle" enabled={isBuilderPreview} className="mx-auto mt-5 max-w-xl text-lg leading-relaxed text-white/85">
-                      {heroSection.subtitle}
-                    </EditableField>
-                    <EditableField as="a" field="heroCtaText" enabled={isBuilderPreview} href="#kamar" className={`mt-8 inline-flex ${buttonClass.replace("w-full", "w-auto")}`}>
-                      {heroSection.ctaText}
-                    </EditableField>
-                  </div>
-                </div>
-              ) : (
-                <div className="bg-primary-soft">
-                  <div className="mx-auto max-w-6xl px-5 py-16 md:px-6 md:py-24">
-                    <EditableField as="h1" field="heroTitle" enabled={isBuilderPreview} className="max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight md:text-6xl">
-                      {heroSection.title}
-                    </EditableField>
-                    <EditableField as="p" field="heroSubtitle" enabled={isBuilderPreview} className="mt-5 max-w-xl text-lg leading-relaxed text-gray-700">
-                      {heroSection.subtitle}
-                    </EditableField>
-                    <EditableField as="a" field="heroCtaText" enabled={isBuilderPreview} href="#kamar" className={`mt-8 inline-flex ${buttonClass.replace("w-full", "w-auto")}`}>
-                      {heroSection.ctaText}
-                    </EditableField>
-                  </div>
-                </div>
-              )}
-              <div aria-hidden className="tile-strip" />
+            <section key={`sec-${index}`} id="hero" className="scroll-mt-16">
+              <TenantHero
+                template={templateStyle}
+                title={heroSection.title}
+                subtitle={heroSection.subtitle}
+                ctaText={heroSection.ctaText}
+                imageUrl={heroImageUrl}
+                editable={isBuilderPreview}
+              />
             </section>
           );
         }
 
         if (type === "features") {
           return (
-            <section key={`sec-${index}`} id="fasilitas" className="scroll-mt-16 bg-white py-16 md:py-20">
+            <section key={`sec-${index}`} id="fasilitas" className={`scroll-mt-16 py-16 md:py-20 ${look.section.features}`}>
               <div className="mx-auto max-w-6xl px-5 md:px-6">
-                <h2 className="text-3xl font-bold tracking-tight md:text-4xl">{featuresSection.title}</h2>
-                <ul className="mt-8 grid gap-x-10 gap-y-4 sm:grid-cols-2">
+                <h2 className={look.heading}>{featuresSection.title}</h2>
+                <ul className={look.featureList}>
                   {featuresSection.items.map((item: any, idx: number) => (
                     <EditableField
                       key={idx}
                       as="li"
                       field={`feature${idx + 1}Text`}
                       enabled={isBuilderPreview}
-                      className="flex items-start gap-3 text-lg text-gray-800"
+                      className={look.featureItem}
                     >
-                      <span aria-hidden className="mt-2.5 size-2.5 shrink-0 rotate-45 rounded-[2px] bg-primary" />
                       {item.text}
                     </EditableField>
                   ))}
@@ -305,9 +253,9 @@ export default async function PublicTenantPage(props: {
 
         if (type === "rooms") {
           return (
-            <section key={`sec-${index}`} id="kamar" className="flex-1 scroll-mt-16 bg-gray-50 py-16 md:py-20">
+            <section key={`sec-${index}`} id="kamar" className={`flex-1 scroll-mt-16 py-16 md:py-20 ${look.section.rooms}`}>
               <div className="mx-auto max-w-6xl px-5 md:px-6">
-                <EditableField as="h2" field="roomsTitle" enabled={isBuilderPreview} className="text-3xl font-bold tracking-tight md:text-4xl">
+                <EditableField as="h2" field="roomsTitle" enabled={isBuilderPreview} className={look.heading}>
                   {featuresSection.roomsTitle || "Pilihan Kamar"}
                 </EditableField>
 
@@ -327,14 +275,14 @@ export default async function PublicTenantPage(props: {
                   <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                     {rooms.map((room) => (
                       <div key={room.id} className={`flex flex-col ${containerClass}`}>
-                        <div className="flex flex-1 flex-col p-7 md:p-8">
-                          <span className="inline-flex items-center gap-2 text-sm font-semibold text-green-800">
-                            <span aria-hidden className="tile tile-sm tile-available" />
+                        <div className={look.roomHead}>
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold ${look.roomStatus}`}>
+                            <CircleCheck aria-hidden className="size-3.5" />
                             Tersedia
                           </span>
                           <h3 className="mt-3 text-2xl font-bold">{room.name}</h3>
                           {(room.tenant_type || (room.size_length && room.size_width)) && (
-                            <p className="mt-1 text-sm text-gray-600">
+                            <p className={`mt-1 text-sm ${look.roomMeta}`}>
                               {[
                                 room.tenant_type && `Kamar ${tenantTypeLabel[room.tenant_type as TenantType] ?? ""}`.trim(),
                                 room.size_length && room.size_width && formatSize(room.size_length, room.size_width),
@@ -343,10 +291,13 @@ export default async function PublicTenantPage(props: {
                                 .join(" · ")}
                             </p>
                           )}
-                          <p className="mt-2 text-4xl font-extrabold tracking-tight text-primary">
+                          <p className={`mt-2 text-3xl font-extrabold tracking-tight ${look.roomPrice}`}>
                             {formatRupiah(room.price)}
-                            <span className="text-base font-medium text-gray-600">/bulan</span>
+                            <span className={`text-base font-medium ${look.roomMeta}`}>/bulan</span>
                           </p>
+                        </div>
+
+                        <div className={`flex flex-1 flex-col px-7 pb-7 ${templateStyle === "bold" ? "pt-1" : ""}`}>
 
                           {room.facilities && (room.facilities as any).length > 0 && (
                             <ul className="mt-5 flex flex-wrap gap-2">
@@ -379,14 +330,19 @@ export default async function PublicTenantPage(props: {
 
         if (type === "gallery") {
           return (
-            <section key={`sec-${index}`} id="galeri" className="scroll-mt-16 bg-white py-16 md:py-20">
+            <section key={`sec-${index}`} id="galeri" className={`scroll-mt-16 py-16 md:py-20 ${look.section.gallery}`}>
               <div className="mx-auto max-w-6xl px-5 md:px-6">
-                <h2 className="text-3xl font-bold tracking-tight md:text-4xl">{gallerySection.title}</h2>
+                <h2 className={look.heading}>{gallerySection.title}</h2>
 
                 {gallerySection.images && gallerySection.images.length > 0 ? (
-                  <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5">
+                  <div
+                    className={`mt-8 grid grid-cols-2 md:grid-cols-3 ${look.gallery} ${
+                      // Bold: foto pertama dibuat besar bila jumlahnya cukup untuk mengisi di sekitarnya.
+                      templateStyle === "bold" && gallerySection.images.length >= 3 ? "[&>*:first-child]:col-span-2 [&>*:first-child]:row-span-2" : ""
+                    }`}
+                  >
                     {gallerySection.images.map((img: any, idx: number) => (
-                      <div key={idx} className="aspect-[4/3] overflow-hidden rounded-xl bg-gray-100">
+                      <div key={idx} className={`aspect-[4/3] overflow-hidden bg-gray-100 ${look.galleryItem}`}>
                         <PreviewImage
                           imageKey={`galleryImage${idx}`}
                           src={img.url}
@@ -409,67 +365,17 @@ export default async function PublicTenantPage(props: {
         return null;
       })}
 
-      {/* Informasi kos: lokasi, fasilitas, dan peraturan dari pendaftaran */}
-      {hasInfo && (
-        <section id="info" className="scroll-mt-16 bg-gray-50 py-16 md:py-20">
+      {/* Informasi kos: fasilitas dan peraturan dari pendaftaran */}
+      {(facilityList.length > 0 || ruleLines.length > 0) && (
+        <section id="info" className={`scroll-mt-16 py-16 md:py-20 ${look.section.info}`}>
           <div className="mx-auto max-w-6xl px-5 md:px-6">
-            <h2 className="text-3xl font-bold tracking-tight md:text-4xl">Tentang Kos</h2>
+            <h2 className={look.heading}>Tentang Kos</h2>
 
-            <div className="mt-8 grid gap-6 lg:grid-cols-3">
-              {(tenant.address || tenant.landmark || hasCoords) && (
-                <div className={`p-6 ${containerClass}`}>
-                  <h3 className="text-lg font-bold">Lokasi</h3>
-                  {tenant.address && <p className="mt-3 text-gray-700">{tenant.address}</p>}
-                  {tenant.landmark && (
-                    <p className="mt-3 text-sm text-gray-600">
-                      <span className="font-semibold text-gray-800">Patokan: </span>
-                      {tenant.landmark}
-                    </p>
-                  )}
-                  {location && (
-                    <>
-                      <div className="mt-4 overflow-hidden rounded-xl border border-gray-200">
-                        <KosMap
-                          latitude={location.latitude}
-                          longitude={location.longitude}
-                          accuracy={location.accuracy}
-                          name={tenant.name}
-                        />
-                      </div>
-                      <a
-                        href={`https://www.openstreetmap.org/?mlat=${location.latitude}&mlon=${location.longitude}#map=17/${location.latitude}/${location.longitude}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
-                      >
-                        <MapPin className="size-4" />
-                        Lihat di peta
-                      </a>
-                      <a
-                        href={`https://www.google.com/maps/search/?api=1&query=${location.latitude},${location.longitude}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
-                      >
-                        <MapPin className="size-4" />
-                        Lihat di Google Maps
-                      </a>
-                    </>
-                  )}
-                  <Link
-                    href="/peta"
-                    className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
-                  >
-                    <MapPin className="size-4" />
-                    Lihat semua kos di peta
-                  </Link>
-                </div>
-              )}
-
+            <div className="mt-8 grid items-start gap-6 lg:grid-cols-2">
               {facilityList.length > 0 && (
                 <div className={`p-6 ${containerClass}`}>
                   <h3 className="text-lg font-bold">Fasilitas</h3>
-                  <div className="mt-3 space-y-4">
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
                     {facilityList.map((group) => (
                       <div key={group.title}>
                         <p className="text-sm font-semibold text-gray-800">{group.title}</p>
@@ -489,16 +395,76 @@ export default async function PublicTenantPage(props: {
               {ruleLines.length > 0 && (
                 <div className={`p-6 ${containerClass}`}>
                   <h3 className="text-lg font-bold">Peraturan Kos</h3>
-                  <ul className="mt-3 space-y-2 text-sm text-gray-700">
-                    {ruleLines.map((line) => (
-                      <li key={line} className="flex gap-2">
-                        <span aria-hidden className="mt-1.5 size-1.5 shrink-0 rotate-45 bg-primary" />
-                        {line}
-                      </li>
-                    ))}
+                  <ul className="mt-3 grid gap-x-6 gap-y-2 text-sm text-gray-700 sm:grid-cols-2">
+                    {ruleLines.map((line) => {
+                      // Larangan dan jawaban "Tidak" diberi tanda silang, sisanya centang.
+                      const forbidden = line.startsWith("Dilarang") || line.endsWith(": Tidak");
+                      const Icon = forbidden ? X : Check;
+                      return (
+                        <li key={line} className="flex gap-2">
+                          <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${forbidden ? "text-gray-500" : "text-primary"}`} />
+                          {line}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               )}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Lokasi dan peta: bagian tersendiri, paling bawah, di semua template */}
+      {hasInfo && (tenant.address || tenant.landmark || hasCoords) && (
+        <section id="lokasi" className={`scroll-mt-16 py-16 md:py-20 ${look.section.location}`}>
+          <div className="mx-auto max-w-6xl px-5 md:px-6">
+            <h2 className={look.heading}>Lokasi</h2>
+            {tenant.address && <p className="mt-4 text-lg text-gray-800">{tenant.address}</p>}
+            {tenant.landmark && (
+              <p className="mt-1 text-gray-600">
+                <span className="font-semibold text-gray-800">Patokan: </span>
+                {tenant.landmark}
+              </p>
+            )}
+
+            {location && (
+              // isolate: lapisan Leaflet tidak boleh menimpa menu atas saat halaman digulir.
+              <div className={`isolate mt-8 overflow-hidden border border-gray-200 ${mediaClass}`}>
+                <KosMap latitude={location.latitude} longitude={location.longitude} accuracy={location.accuracy} name={tenant.name} />
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+              {location && (
+                <>
+                <a
+                  href={`https://www.openstreetmap.org/?mlat=${location.latitude}&mlon=${location.longitude}#map=17/${location.latitude}/${location.longitude}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
+                >
+                  <MapPin className="size-4" />
+                  Lihat di peta
+                </a>
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${location.latitude},${location.longitude}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
+                >
+                  <MapPin className="size-4" />
+                  Lihat di Google Maps
+                </a>
+                </>
+              )}
+                <Link
+                  href="/peta"
+                  className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
+                >
+                  <MapPin className="size-4" />
+                  Lihat semua kos di peta
+                </Link>
             </div>
           </div>
         </section>

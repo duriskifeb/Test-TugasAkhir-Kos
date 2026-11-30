@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent } from "react";
-import { BedDouble, ClipboardList, House, ShieldCheck, type LucideIcon } from "lucide-react";
+import { BedDouble, CircleCheck, ClipboardList, House, ShieldCheck, type LucideIcon } from "lucide-react";
 
 const roles: { id: string; name: string; icon: LucideIcon; summary: string; abilities: string[] }[] = [
   {
@@ -84,7 +84,7 @@ export function RoleTabs() {
             <ul className="mt-5 space-y-3">
               {item.abilities.map((ability) => (
                 <li key={ability} className="flex gap-3 text-sm text-gray-800">
-                  <span aria-hidden className="mt-1.5 size-2 shrink-0 rotate-45 rounded-[2px] bg-primary" />
+                  <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
                   {ability}
                 </li>
               ))}
@@ -136,7 +136,7 @@ export function RoleTabs() {
         <ul className="mt-6 grid gap-x-8 gap-y-4 sm:grid-cols-2">
           {role.abilities.map((ability) => (
             <li key={ability} className="flex gap-3 text-gray-800">
-              <span aria-hidden className="mt-2 size-2 shrink-0 rotate-45 rounded-[2px] bg-primary" />
+              <CircleCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
               {ability}
             </li>
           ))}

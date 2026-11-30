@@ -23,6 +23,7 @@ import { HeroBoard } from "@/components/landing/HeroBoard";
 import { Logo } from "@/components/ui/Logo";
 import { AlurTabs } from "@/components/landing/AlurTabs";
 import { RoleTabs } from "@/components/landing/RoleTabs";
+import { StatusBadge } from "@/components/landing/RoomBoard";
 
 
 const heroPoints = [
@@ -143,7 +144,7 @@ function Chip({ children, tone = "info" }: { children: React.ReactNode; tone?: "
 
 export default function LandingPage() {
   return (
-    <div className="flex min-h-dvh flex-col bg-white text-gray-900">
+    <div className="landing-theme flex min-h-dvh flex-col bg-white text-gray-900">
       <LandingHeader />
 
       <main className="flex-1">
@@ -290,11 +291,11 @@ export default function LandingPage() {
 
               <article className="card p-6 md:col-span-2">
                 <FeatureTitle icon={LayoutGrid}>Kamar dan denah</FeatureTitle>
-                <p className="mt-2 text-gray-600">Atur kamar, fasilitas, dan harga. Status terbaca dari motif ubin.</p>
-                <div aria-hidden className="mt-5 grid grid-cols-8 gap-1.5">
+                <p className="mt-2 text-gray-600">Atur kamar, fasilitas, dan harga. Status terbaca dari warna dan ikonnya.</p>
+                <div aria-hidden className="mt-5 flex flex-wrap gap-1.5">
                   {(["occupied", "occupied", "available", "pending", "occupied", "repair", "available", "occupied"] as const).map(
                     (status, i) => (
-                      <span key={i} className={`tile tile-${status}`} />
+                      <StatusBadge key={i} status={status} />
                     ),
                   )}
                 </div>
@@ -337,7 +338,7 @@ export default function LandingPage() {
                 </div>
               </article>
 
-              <article className="card relative overflow-hidden bg-brand-soft p-6 pb-9 md:col-span-3">
+              <article className="card bg-primary-soft p-6 md:col-span-3">
                 <FeatureTitle icon={Wrench} tone="soft">Keluhan dan perbaikan</FeatureTitle>
                 <p className="mt-2 max-w-sm text-gray-800">Catat laporan kerusakan dan tindak lanjutnya sampai selesai.</p>
                 <ul aria-hidden className="mt-5 space-y-2">
@@ -351,10 +352,6 @@ export default function LandingPage() {
                     </li>
                   ))}
                 </ul>
-                <span
-                  aria-hidden
-                  className="absolute inset-x-0 bottom-0 h-3 bg-[repeating-linear-gradient(135deg,var(--color-brand-soft)_0_6px,#fcd980_6px_9px)]"
-                />
               </article>
 
               <article className="card p-6 md:col-span-3">
