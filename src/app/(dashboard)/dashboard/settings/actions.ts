@@ -2,6 +2,14 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import {
+  INDONESIA_LAT_MAX,
+  INDONESIA_LAT_MIN,
+  INDONESIA_LNG_MAX,
+  INDONESIA_LNG_MIN,
+} from "@/lib/geocode";
+
+const VALID_LOCATION_SOURCES = ["search", "gps", "manual_pin", "maps_link", "phone_gps"];
 
 export async function updateTenantProfile(formData: FormData) {
     const supabase = await createClient();
@@ -12,26 +20,51 @@ export async function updateTenantProfile(formData: FormData) {
     const subdomain = formData.get("subdomain") as string;
 
     // Koordinat opsional: bila tidak dikirim, data lama tidak ikut ditimpa.
+    // Bila salah satu dikirim, keduanya wajib ada agar titiknya tidak ambigu.
     const latitudeRaw = formData.get("latitude");
     const longitudeRaw = formData.get("longitude");
     const accuracyRaw = formData.get("location_accuracy");
+    const sourceRaw = formData.get("location_source");
+    const updatedAtRaw = formData.get("location_updated_at");
     const hasLatitude = latitudeRaw !== null && String(latitudeRaw).trim() !== "";
     const hasLongitude = longitudeRaw !== null && String(longitudeRaw).trim() !== "";
-    const hasAccuracy = accuracyRaw !== null && String(accuracyRaw).trim() !== "";
+
+    if (hasLatitude !== hasLongitude) {
+        return { error: "Titik lokasi kos wajib ditandai di peta." };
+    }
 
     const latitude = hasLatitude ? Number(latitudeRaw) : null;
     const longitude = hasLongitude ? Number(longitudeRaw) : null;
+    const hasAccuracy = accuracyRaw !== null && String(accuracyRaw).trim() !== "";
     const locationAccuracy = hasAccuracy ? Number(accuracyRaw) : null;
+    const locationSource =
+        sourceRaw !== null && String(sourceRaw).trim() !== "" ? String(sourceRaw).trim() : null;
 
-    if (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
-        return { error: "Latitude harus berada di antara -90 dan 90." };
-    }
-    if (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
-        return { error: "Longitude harus berada di antara -180 dan 180." };
+    if (latitude !== null && longitude !== null) {
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+            return { error: "Titik lokasi kos wajib ditandai di peta." };
+        }
+        if (
+            latitude < INDONESIA_LAT_MIN ||
+            latitude > INDONESIA_LAT_MAX ||
+            longitude < INDONESIA_LNG_MIN ||
+            longitude > INDONESIA_LNG_MAX
+        ) {
+            return { error: "Titik lokasi berada di luar wilayah Indonesia." };
+        }
     }
     if (locationAccuracy !== null && (!Number.isFinite(locationAccuracy) || locationAccuracy < 0)) {
         return { error: "Akurasi lokasi tidak valid." };
     }
+    if (locationSource !== null && !VALID_LOCATION_SOURCES.includes(locationSource)) {
+        return { error: "Sumber titik lokasi tidak valid." };
+    }
+
+    const parsedUpdatedAt = updatedAtRaw ? new Date(String(updatedAtRaw)) : null;
+    const locationUpdatedAt =
+        parsedUpdatedAt && !Number.isNaN(parsedUpdatedAt.getTime())
+            ? parsedUpdatedAt.toISOString()
+            : new Date().toISOString();
 
     const coordinates =
         latitude !== null && longitude !== null
@@ -39,7 +72,8 @@ export async function updateTenantProfile(formData: FormData) {
                 latitude,
                 longitude,
                 location_accuracy: locationAccuracy,
-                location_updated_at: new Date().toISOString(),
+                location_source: locationSource,
+                location_updated_at: locationUpdatedAt,
             }
             : {};
 
