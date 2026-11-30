@@ -3,32 +3,49 @@
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
-import { reversePlace, snapToNearestRoad, type RoadSnap } from "@/lib/geocode";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Loader2, LocateFixed, Search } from "lucide-react";
+import { Circle, MapContainer, Marker, useMap, useMapEvents } from "react-leaflet";
+import { isInIndonesia, reversePlace, searchPlaces, type Place, type SearchResult } from "@/lib/geocode";
 
 export type PickedLocation = {
   lat: number;
   lng: number;
   street: string;
   region: string;
-  source: "map" | "snap";
+  /** Asal titik: hasil pencarian, GPS perangkat, atau pin yang digeser pemilik. */
+  source: "search" | "gps" | "manual_pin";
+  accuracy: number | null;
 };
 
 const SURABAYA: [number, number] = [-7.2575, 112.7521];
+const INITIAL_ZOOM = 12;
+const AREA_ZOOM = 16;
+const PIN_ZOOM = 18;
+const GPS_MAX_ACCEPTED_ACCURACY_METERS = 50;
+const GPS_TARGET_ACCURACY_METERS = 20;
+const GPS_SAMPLE_WINDOW_MS = 12000;
+const FINE_NUDGE_METERS = 3;
+const SEARCH_DEBOUNCE_MS = 350;
 const REVERSE_DEBOUNCE_MS = 500;
 const REVERSE_MIN_INTERVAL_MS = 1000;
+const LISTBOX_ID = "location-picker-suggestions";
 const pinHtml =
   '<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;background:#2f5bdc;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 6px rgba(28,37,65,.35)"></div>';
+const OSM_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const ESRI_ATTRIBUTION =
+  'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Sumber: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, dan GIS User Community';
+
+type Status = "idle" | "loading" | "empty" | "error";
+type Message = { text: string; tone: "default" | "warning" };
 
 function makeIcon() {
-  // divIcon dipakai supaya tidak bergantung pada aset marker default Leaflet
-  // yang sering hilang saat dibundling.
   return L.divIcon({ className: "", html: pinHtml, iconSize: [30, 30], iconAnchor: [15, 30] });
 }
 
 function Recenter({ center, zoom }: { center: [number, number]; zoom: number }) {
-  const [lat, lng] = center;
   const map = useMap();
+  const [lat, lng] = center;
 
   useEffect(() => {
     map.setView([lat, lng], zoom);
@@ -46,6 +63,46 @@ function MapClick({ onPick }: { onPick: (lat: number, lng: number) => void }) {
   return null;
 }
 
+function MapBridge({ mapRef }: { mapRef: { current: L.Map | null } }) {
+  const map = useMap();
+
+  useEffect(() => {
+    mapRef.current = map;
+    return () => {
+      mapRef.current = null;
+    };
+  }, [map, mapRef]);
+
+  return null;
+}
+
+/** Dua basemap gratis. Atribusi Esri otomatis muncul saat lapisannya dipilih. */
+function BasemapControl() {
+  const map = useMap();
+
+  useEffect(() => {
+    const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: OSM_ATTRIBUTION,
+    }).addTo(map);
+    const satellite = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 19, attribution: ESRI_ATTRIBUTION },
+    );
+    const control = L.control
+      .layers({ OpenStreetMap: osm, "Citra Satelit (Esri)": satellite }, {}, { position: "topright" })
+      .addTo(map);
+
+    return () => {
+      control.remove();
+      map.removeLayer(osm);
+      map.removeLayer(satellite);
+    };
+  }, [map]);
+
+  return null;
+}
+
 export function LocationPicker({
   latitude,
   longitude,
@@ -57,24 +114,39 @@ export function LocationPicker({
   accuracy: number | null;
   onPick: (place: PickedLocation) => void;
 }) {
-  const initial: [number, number] =
-    latitude != null && longitude != null ? [latitude, longitude] : SURABAYA;
-  const precise = latitude != null && longitude != null && (accuracy == null || accuracy <= 50);
-  const zoom = precise ? 18 : 15;
+  const initialPin: [number, number] | null =
+    latitude != null && longitude != null ? [latitude, longitude] : null;
+  const initialZoom = initialPin
+    ? accuracy == null || accuracy <= GPS_MAX_ACCEPTED_ACCURACY_METERS
+      ? PIN_ZOOM
+      : AREA_ZOOM
+    : INITIAL_ZOOM;
 
-  const [position, setPosition] = useState<[number, number]>(initial);
-  const [snap, setSnap] = useState<RoadSnap | null>(null);
-  const [snapping, setSnapping] = useState(false);
-  const [addressNote, setAddressNote] = useState<string | null>(null);
+  const [position, setPosition] = useState<[number, number] | null>(initialPin);
+  const [pinAccuracy, setPinAccuracy] = useState<number | null>(initialPin ? accuracy : null);
+  const [view, setView] = useState<{ center: [number, number]; zoom: number }>({
+    center: initialPin ?? SURABAYA,
+    zoom: initialZoom,
+  });
 
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Place[]>([]);
+  const [usedQuery, setUsedQuery] = useState("");
+  const [status, setStatus] = useState<Status>("idle");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [message, setMessage] = useState<Message | null>(null);
+
+  const mapRef = useRef<L.Map | null>(null);
   const pickRef = useRef(onPick);
-  const lastReverseAt = useRef(0);
+  const cache = useRef(new Map<string, SearchResult>());
+  const skipNextSearch = useRef(false);
   const reverseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastReverseAt = useRef(0);
   const reverseSeq = useRef(0);
   const icon = useMemo(() => makeIcon(), []);
-  const initialDetection = useRef<[number, number] | null>(
-    accuracy != null && latitude != null && longitude != null ? [latitude, longitude] : null,
-  );
 
   useEffect(() => {
     pickRef.current = onPick;
@@ -86,135 +158,457 @@ export function LocationPicker({
     };
   }, []);
 
-  const pickAt = useCallback((lat: number, lng: number, source: "map" | "snap" = "map") => {
-    setPosition([lat, lng]);
-    setSnap(null);
-    pickRef.current({ lat, lng, street: "", region: "", source });
+  function notify(text: string | null, tone: Message["tone"] = "default") {
+    setMessage(text ? { text, tone } : null);
+  }
 
-    // Nominatim: debounce 500 ms dan maksimal 1 request/detik.
-    const sequence = ++reverseSeq.current;
-    if (reverseTimer.current) clearTimeout(reverseTimer.current);
-    const wait = Math.max(REVERSE_DEBOUNCE_MS, lastReverseAt.current + REVERSE_MIN_INTERVAL_MS - Date.now());
-    reverseTimer.current = setTimeout(async () => {
-      lastReverseAt.current = Date.now();
+  /** Pasang pin lalu minta alamat dari titik tersebut (gratis, lewat Nominatim). */
+  const placePin = useCallback(
+    (
+      lat: number,
+      lng: number,
+      source: PickedLocation["source"],
+      nextAccuracy: number | null,
+      from?: Place,
+    ) => {
+      setPosition([lat, lng]);
+      setPinAccuracy(nextAccuracy);
+      setView({ center: [lat, lng], zoom: PIN_ZOOM });
+      setBusy(true);
+
+      pickRef.current({
+        lat,
+        lng,
+        street: from?.street ?? "",
+        region: from?.region ?? "",
+        source,
+        accuracy: nextAccuracy,
+      });
+
+      const sequence = ++reverseSeq.current;
+      if (reverseTimer.current) clearTimeout(reverseTimer.current);
+      const wait = Math.max(
+        REVERSE_DEBOUNCE_MS,
+        lastReverseAt.current + REVERSE_MIN_INTERVAL_MS - Date.now(),
+      );
+      reverseTimer.current = setTimeout(async () => {
+        lastReverseAt.current = Date.now();
+        try {
+          const place = await reversePlace(lat, lng);
+          if (sequence !== reverseSeq.current) return;
+          pickRef.current({
+            lat,
+            lng,
+            street: place?.street ?? "",
+            region: place?.region ?? "",
+            source,
+            accuracy: nextAccuracy,
+          });
+        } catch {
+          if (sequence === reverseSeq.current) {
+            setMessage({ text: "Alamat titik ini tidak dapat dimuat dari peta.", tone: "warning" });
+          }
+        } finally {
+          if (sequence === reverseSeq.current) setBusy(false);
+        }
+      }, wait);
+    },
+    [],
+  );
+
+  /** Area atau GPS kasar hanya menggeser tampilan, tidak pernah memasang pin. */
+  const showAreaOnly = useCallback((lat: number, lng: number, text: string) => {
+    setView({ center: [lat, lng], zoom: AREA_ZOOM });
+    setMessage({ text, tone: "warning" });
+  }, []);
+
+  const handleMapClick = useCallback(
+    (lat: number, lng: number) => {
+      placePin(lat, lng, "manual_pin", null);
+      notify(null);
+    },
+    [placePin],
+  );
+
+  useEffect(() => {
+    if (skipNextSearch.current) {
+      skipNextSearch.current = false;
+      return;
+    }
+
+    const searchQuery = query.trim();
+    if (searchQuery.length < 3) return;
+
+    const key = searchQuery.toLowerCase();
+    const cached = cache.current.get(key);
+    if (cached) {
+      setResults(cached.places);
+      setUsedQuery(cached.usedQuery);
+      setStatus(cached.places.length ? "idle" : "empty");
+      setActive(-1);
+      setOpen(true);
+      return;
+    }
+
+    setStatus("loading");
+    setOpen(true);
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
       try {
-        const place = await reversePlace(lat, lng);
-        if (sequence !== reverseSeq.current) return;
-        const text = place ? [place.street || place.title, place.region].filter(Boolean).join(", ") : null;
-        setAddressNote(text);
-        pickRef.current({
+        const map = mapRef.current;
+        const center = map && map.getZoom() >= 8 ? map.getCenter() : null;
+        const found = await searchPlaces(searchQuery, {
+          signal: controller.signal,
+          near: center ? { lat: center.lat, lng: center.lng } : undefined,
+        });
+        cache.current.set(key, found);
+        setResults(found.places);
+        setUsedQuery(found.usedQuery);
+        setStatus(found.places.length ? "idle" : "empty");
+        setActive(-1);
+      } catch (error) {
+        if ((error as Error).name !== "AbortError") setStatus("error");
+      }
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  function pick(place: Place) {
+    skipNextSearch.current = true;
+    setQuery([place.title, place.subtitle.split(", ")[0]].filter(Boolean).join(", "));
+    setOpen(false);
+    setResults([]);
+    setStatus("idle");
+    setActive(-1);
+
+    if (place.isArea) {
+      showAreaOnly(place.lat, place.lng, "Ini hanya area. Klik atau geser pin ke bangunan kos");
+      return;
+    }
+
+    notify(null);
+    placePin(place.lat, place.lng, "search", null, place);
+  }
+
+  function locateMe() {
+    if (!("geolocation" in navigator)) {
+      notify("Peramban tidak mendukung lokasi. Cari alamat atau klik peta untuk memilih titik.", "warning");
+      return;
+    }
+
+    setLocating(true);
+    notify("Mencari sinyal GPS hingga 12 detik...");
+    let best: GeolocationPosition | null = null;
+    let watchId: number | null = null;
+    let finished = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    const finish = (error?: GeolocationPositionError) => {
+      if (finished) return;
+      finished = true;
+      if (timeoutId) clearTimeout(timeoutId);
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      setLocating(false);
+
+      if (!best) {
+        notify(
+          error?.code === 1
+            ? "Izin lokasi ditolak. Aktifkan izin lokasi peramban, atau klik titik kos langsung di peta."
+            : error?.code === 2
+              ? "Posisi GPS tidak tersedia. Periksa layanan lokasi perangkat, atau klik titik kos langsung di peta."
+              : "GPS tidak mendapatkan posisi. Coba lagi di area terbuka atau klik titik kos langsung di peta.",
+          "warning",
+        );
+        return;
+      }
+
+      const lat = best.coords.latitude;
+      const lng = best.coords.longitude;
+      const gpsAccuracy = best.coords.accuracy;
+      if (!isInIndonesia(lat, lng)) {
+        notify("Titik GPS berada di luar wilayah Indonesia. Cari alamat kos secara manual.", "warning");
+        return;
+      }
+
+      if (gpsAccuracy > GPS_MAX_ACCEPTED_ACCURACY_METERS) {
+        showAreaOnly(
           lat,
           lng,
-          street: place?.street ?? "",
-          region: place?.region ?? "",
-          source,
-        });
-      } catch {
-        if (sequence === reverseSeq.current) setAddressNote("Alamat titik ini tidak dapat dimuat dari peta.");
+          `Akurasi GPS perkiraan ±${Math.round(gpsAccuracy)} m. Pin belum dipasang. Klik atau geser pin sendiri tepat ke bangunan kos.`,
+        );
+        return;
       }
-    }, wait);
-  }, []);
 
-  const requestSnap = useCallback(async (lat: number, lng: number) => {
-    setSnapping(true);
-    setSnap(null);
-    const result = await snapToNearestRoad(lat, lng);
-    setSnapping(false);
-    // OSRM mengembalikan titik yang sama bila sudah berada di jalan.
-    if (result && result.distanceMeters > 0.5) setSnap(result);
-  }, []);
+      // Tidak ada snap otomatis: GPS yang tampak dekat pun bisa salah bangunan.
+      placePin(lat, lng, "gps", gpsAccuracy);
+      notify(
+        `Akurasi GPS ±${Math.round(gpsAccuracy)} m. Pin dipasang apa adanya; periksa dan geser bila belum tepat di bangunan kos.`,
+        gpsAccuracy > GPS_TARGET_ACCURACY_METERS ? "warning" : "default",
+      );
+    };
 
-  // Deteksi GPS membuat LocationPicker di-remount oleh induknya, jadi posisi
-  // awal sudah tepat. Snap tetap diminta, tetapi hasilnya baru dipakai setelah
-  // owner memilih "Pakai hasil snap".
-  useEffect(() => {
-    const target = initialDetection.current;
-    if (!target) return;
-    void Promise.resolve().then(() => requestSnap(target[0], target[1]));
-  }, [requestSnap]);
+    watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        if (finished) return;
+        if (!best || position.coords.accuracy < best.coords.accuracy) {
+          best = position;
+          notify(`Mencari sinyal GPS... akurasi saat ini ±${Math.round(position.coords.accuracy)} m`);
+        }
+        if (position.coords.accuracy <= GPS_TARGET_ACCURACY_METERS) finish();
+      },
+      (error) => finish(error),
+      { enableHighAccuracy: true, timeout: GPS_SAMPLE_WINDOW_MS + 3000, maximumAge: 0 },
+    );
+    if (finished) {
+      navigator.geolocation.clearWatch(watchId);
+      return;
+    }
+    timeoutId = setTimeout(() => finish(), GPS_SAMPLE_WINDOW_MS);
+  }
+
+  function nudgePin(northMeters: number, eastMeters: number) {
+    if (!position) return;
+    const lat = position[0] + northMeters / 111320;
+    const lng = position[1] + eastMeters / (111320 * Math.cos((position[0] * Math.PI) / 180));
+    placePin(lat, lng, "manual_pin", null);
+    notify(null);
+  }
+
+  function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    const count = results.length;
+    if (event.key === "ArrowDown" && count) {
+      event.preventDefault();
+      setOpen(true);
+      setActive((current) => (current + 1) % count);
+    } else if (event.key === "ArrowUp" && count) {
+      event.preventDefault();
+      setOpen(true);
+      setActive((current) => (current <= 0 ? count - 1 : current - 1));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (open && count) pick(results[active >= 0 ? active : 0]);
+    } else if (event.key === "Escape" && open) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.nativeEvent.stopImmediatePropagation();
+      setOpen(false);
+    }
+  }
+
+  const showList = open && (results.length > 0 || status !== "idle");
 
   return (
     <div className="overflow-hidden rounded-xl border border-gray-300 bg-white">
-      <div className="relative isolate h-64 w-full bg-gray-100 sm:h-72">
-        <MapContainer
-          center={initial}
-          zoom={zoom}
-          scrollWheelZoom={false}
-          className="h-full w-full"
+      <div className="relative z-[1200] border-b border-gray-200 p-2">
+        <div
+          className="flex gap-2"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+          }}
         >
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            maxZoom={19}
-          />
-          <Recenter center={position} zoom={zoom} />
-          <MapClick onPick={pickAt} />
-          {accuracy != null && accuracy > 0 && (
+          <div className="relative min-w-0 flex-1">
+            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-500" />
+            <input
+              type="text"
+              role="combobox"
+              aria-expanded={showList}
+              aria-controls={LISTBOX_ID}
+              aria-autocomplete="list"
+              aria-activedescendant={active >= 0 ? `${LISTBOX_ID}-${active}` : undefined}
+              aria-label="Cari lokasi kos"
+              autoComplete="off"
+              value={query}
+              onChange={(event) => {
+                const value = event.target.value;
+                setQuery(value);
+                if (value.trim().length < 3) {
+                  setResults([]);
+                  setStatus("idle");
+                  setOpen(false);
+                  setActive(-1);
+                }
+              }}
+              onFocus={() => results.length > 0 && setOpen(true)}
+              onKeyDown={onKeyDown}
+              placeholder="Ketik nama jalan, mis. Jl. Ketintang Madya Surabaya"
+              className="field pr-9 pl-9"
+            />
+            {query.trim().length >= 3 && status === "loading" && (
+              <Loader2 aria-hidden className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-gray-500" />
+            )}
+
+            {showList && (
+              <ul
+                id={LISTBOX_ID}
+                role="listbox"
+                aria-label="Saran lokasi"
+                className="absolute inset-x-0 top-full z-[1300] mt-1 max-h-72 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-pop"
+              >
+                {results.length > 0 &&
+                  status !== "loading" &&
+                  usedQuery.toLowerCase() !== query.trim().replace(/\s+/g, " ").toLowerCase() && (
+                    <li role="presentation" className="px-3 pt-1.5 pb-1 text-xs text-gray-600">
+                      Menampilkan hasil untuk &ldquo;{usedQuery}&rdquo;
+                    </li>
+                  )}
+                {results.map((place, index) => (
+                  <li
+                    key={`${place.lat},${place.lng},${place.title}`}
+                    id={`${LISTBOX_ID}-${index}`}
+                    role="option"
+                    aria-selected={index === active}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => pick(place)}
+                    onMouseEnter={() => setActive(index)}
+                    className={`cursor-pointer px-3 py-2 ${index === active ? "bg-primary-soft" : "hover:bg-gray-50"}`}
+                  >
+                    <span className="block text-sm font-semibold text-gray-900">{place.title}</span>
+                    {place.subtitle && <span className="block text-xs text-gray-600">{place.subtitle}</span>}
+                    {place.isArea && (
+                      <span className="mt-0.5 block text-[11px] font-medium text-amber-700">Area, bukan titik bangunan</span>
+                    )}
+                  </li>
+                ))}
+                {status === "loading" && results.length === 0 && (
+                  <li role="status" className="px-3 py-2 text-sm text-gray-600">Mencari lokasi...</li>
+                )}
+                {status === "empty" && (
+                  <li role="status" className="px-3 py-2 text-sm text-gray-700">
+                    Lokasi tidak ditemukan. Tambahkan nama kecamatan atau kota, lalu geser pin ke titik kos.
+                  </li>
+                )}
+                {status === "error" && (
+                  <li role="status" className="px-3 py-2 text-sm text-red-700">
+                    Pencarian lokasi gagal. Klik peta untuk memilih titik atau isi alamat secara manual.
+                  </li>
+                )}
+              </ul>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={locateMe}
+            disabled={locating}
+            aria-label="Gunakan lokasi saya"
+            className="btn btn-secondary shrink-0"
+          >
+            {locating ? <Loader2 className="size-4 animate-spin" /> : <LocateFixed className="size-4" />}
+            <span className="hidden sm:inline">Lokasi saya</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="relative isolate h-64 w-full bg-gray-100 sm:h-72">
+        <MapContainer center={view.center} zoom={view.zoom} scrollWheelZoom={false} className="h-full w-full">
+          <BasemapControl />
+          <MapBridge mapRef={mapRef} />
+          <Recenter center={view.center} zoom={view.zoom} />
+          <MapClick onPick={handleMapClick} />
+          {position && pinAccuracy != null && pinAccuracy > 0 && (
             <Circle
               center={position}
-              radius={accuracy}
+              radius={pinAccuracy}
               pathOptions={{ color: "#2f5bdc", fillColor: "#2f5bdc", fillOpacity: 0.12, weight: 2 }}
             />
           )}
-          <Marker
-            position={position}
-            icon={icon}
-            draggable
-            alt="Lokasi kos"
-            eventHandlers={{
-              dragend: (event) => {
-                const marker = event.target as L.Marker;
-                const moved = marker.getLatLng();
-                pickAt(moved.lat, moved.lng);
-              },
-            }}
-          />
+          {position && (
+            <Marker
+              position={position}
+              icon={icon}
+              draggable
+              alt="Lokasi kos"
+              eventHandlers={{
+                dragend: (event) => {
+                  const marker = event.target as L.Marker;
+                  const moved = marker.getLatLng();
+                  placePin(moved.lat, moved.lng, "manual_pin", null);
+                  notify(null);
+                },
+              }}
+            />
+          )}
         </MapContainer>
+        {busy && (
+          <span className="absolute top-2 right-2 z-[500] inline-flex items-center gap-1.5 rounded-md bg-white/95 px-2 py-1 text-xs text-gray-700 shadow-card">
+            <Loader2 className="size-3 animate-spin" />
+            Memuat alamat...
+          </span>
+        )}
       </div>
 
-      <div className="space-y-2 border-t border-gray-200 px-3 py-3 text-xs text-gray-600">
-        <p>
-          Deteksi paling akurat dari HP di luar ruangan, dengan izin lokasi presisi (bukan perkiraan). Klik peta atau
-          geser pin tepat ke bangunan kos.
-        </p>
+      <div className="flex items-center justify-between gap-2 border-t border-gray-200 px-3 py-2">
+        <span className="text-xs font-medium text-gray-700">Geser halus pin ({FINE_NUDGE_METERS} m)</span>
+        <div className="grid grid-cols-3 gap-0.5" aria-label="Geser pin kecil">
+          <span />
+          <button
+            type="button"
+            onClick={() => nudgePin(FINE_NUDGE_METERS, 0)}
+            disabled={!position}
+            aria-label="Geser pin ke utara"
+            className="flex size-7 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ArrowUp className="size-3.5" />
+          </button>
+          <span />
+          <button
+            type="button"
+            onClick={() => nudgePin(0, -FINE_NUDGE_METERS)}
+            disabled={!position}
+            aria-label="Geser pin ke barat"
+            className="flex size-7 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ArrowLeft className="size-3.5" />
+          </button>
+          <span className="flex items-center justify-center text-[10px] text-gray-500">pin</span>
+          <button
+            type="button"
+            onClick={() => nudgePin(0, FINE_NUDGE_METERS)}
+            disabled={!position}
+            aria-label="Geser pin ke timur"
+            className="flex size-7 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ArrowRight className="size-3.5" />
+          </button>
+          <span />
+          <button
+            type="button"
+            onClick={() => nudgePin(-FINE_NUDGE_METERS, 0)}
+            disabled={!position}
+            aria-label="Geser pin ke selatan"
+            className="flex size-7 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ArrowDown className="size-3.5" />
+          </button>
+          <span />
+        </div>
+      </div>
 
-        {snapping && (
-          <p role="status" className="font-medium text-gray-700">
-            Mencari jalan terdekat...
+      <div className="space-y-2 px-3 py-3 text-xs text-gray-600">
+        {message ? (
+          <p
+            aria-live="polite"
+            className={
+              message.tone === "warning"
+                ? "rounded-lg bg-amber-50 px-2 py-1.5 font-medium text-amber-800"
+                : "text-gray-700"
+            }
+          >
+            {message.text}
+          </p>
+        ) : (
+          <p aria-live="polite">
+            {position
+              ? "Geser pin untuk menyesuaikan titik lokasi kos."
+              : "Cari jalan, gunakan GPS, atau klik langsung pada peta untuk memasang pin di bangunan kos."}
           </p>
         )}
-
-        {snap && (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-gray-800">
-            <p className="font-semibold">Jalan terdekat ditemukan (~{Math.round(snap.distanceMeters)} m).</p>
-            <p className="mt-1 font-mono">
-              Pin asli: {position[0].toFixed(6)}, {position[1].toFixed(6)}
-            </p>
-            <p className="font-mono">
-              Hasil snap: {snap.lat.toFixed(6)}, {snap.lng.toFixed(6)}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  const result = snap;
-                  if (!result) return;
-                  setSnap(null);
-                  pickAt(result.lat, result.lng, "snap");
-                }}
-              >
-                Pakai hasil snap
-              </button>
-              <button type="button" className="btn btn-secondary" onClick={() => setSnap(null)}>
-                Tetap pakai pin asli
-              </button>
-            </div>
-          </div>
-        )}
-
-        {addressNote && <p>Saran alamat: {addressNote}</p>}
-        <p>Peta © kontributor OpenStreetMap; alamat oleh Nominatim; jalan oleh OSRM.</p>
+        <p>Deteksi paling akurat dari HP di luar ruangan dengan izin lokasi presisi (bukan perkiraan).</p>
+        <p>Peta © kontributor OpenStreetMap; pencarian oleh Photon; citra satelit oleh Esri; alamat oleh Nominatim.</p>
       </div>
     </div>
   );
