@@ -217,7 +217,7 @@ export async function searchPlaces(query: string, options: SearchOptions = {}): 
   return { places: places.slice(0, 5), usedQuery };
 }
 
-function haversineMeters(aLat: number, aLng: number, bLat: number, bLng: number) {
+export function haversineMeters(aLat: number, aLng: number, bLat: number, bLng: number) {
   const toRad = (value: number) => (value * Math.PI) / 180;
   const dLat = toRad(bLat - aLat);
   const dLng = toRad(bLng - aLng);

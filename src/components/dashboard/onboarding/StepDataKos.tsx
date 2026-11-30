@@ -335,6 +335,7 @@ export function StepDataKos({ form, set, errors, revisionFields = [] }: StepProp
             latitude={form.latitude}
             longitude={form.longitude}
             accuracy={form.locationAccuracy}
+            address={`${form.street}, ${form.region}`}
             onPick={onPick}
           />
           {errors.location && (

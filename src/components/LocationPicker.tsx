@@ -5,7 +5,14 @@ import L from "leaflet";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Loader2, LocateFixed, Search } from "lucide-react";
 import { Circle, MapContainer, Marker, useMap, useMapEvents } from "react-leaflet";
-import { isInIndonesia, reversePlace, searchPlaces, type Place, type SearchResult } from "@/lib/geocode";
+import {
+  haversineMeters,
+  isInIndonesia,
+  reversePlace,
+  searchPlaces,
+  type Place,
+  type SearchResult,
+} from "@/lib/geocode";
 import { parseMapInput } from "@/lib/parse-map-input";
 
 export type PickedLocation = {
@@ -29,6 +36,9 @@ const FINE_NUDGE_METERS = 3;
 const SEARCH_DEBOUNCE_MS = 350;
 const REVERSE_DEBOUNCE_MS = 500;
 const REVERSE_MIN_INTERVAL_MS = 1000;
+const ADDRESS_DEBOUNCE_MS = 800;
+const PHOTON_MIN_INTERVAL_MS = 1000;
+const ADDRESS_DISTANCE_LIMIT_METERS = 500;
 const MAP_LINK_FAILURE = "Tempel link panjang atau ketik koordinatnya.";
 const LISTBOX_ID = "location-picker-suggestions";
 const pinHtml =
@@ -109,11 +119,14 @@ export function LocationPicker({
   latitude,
   longitude,
   accuracy,
+  address,
   onPick,
 }: {
   latitude: number | null;
   longitude: number | null;
   accuracy: number | null;
+  /** Alamat yang diketik pemilik; dipakai untuk mengecek jarak terhadap pin. */
+  address?: string;
   onPick: (place: PickedLocation) => void;
 }) {
   const initialPin: [number, number] | null =
@@ -143,6 +156,9 @@ export function LocationPicker({
   const [linkInput, setLinkInput] = useState("");
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkMessage, setLinkMessage] = useState<string | null>(null);
+  const [addressCheck, setAddressCheck] = useState<{ key: string; far: boolean } | null>(null);
+  const addressCache = useRef(new Map<string, { lat: number; lng: number }>());
+  const lastAddressRequestAt = useRef(0);
 
   const mapRef = useRef<L.Map | null>(null);
   const pickRef = useRef(onPick);
@@ -152,6 +168,11 @@ export function LocationPicker({
   const lastReverseAt = useRef(0);
   const reverseSeq = useRef(0);
   const icon = useMemo(() => makeIcon(), []);
+
+  const addressText = address?.trim() ?? "";
+  const addressLookupKey = addressText.toLowerCase().replace(/\s+/g, " ");
+  const addressCheckKey = `${addressLookupKey}|${position?.[0] ?? ""},${position?.[1] ?? ""}`;
+  const addressFar = addressCheck?.key === addressCheckKey && addressCheck.far;
 
   useEffect(() => {
     pickRef.current = onPick;
@@ -272,6 +293,51 @@ export function LocationPicker({
       setLinkBusy(false);
     }
   }
+
+  // Peringatan saja: gagal geocode tidak mengubah pin atau menghalangi simpan.
+  useEffect(() => {
+    if (!addressText || !position) return;
+
+    const pin = position;
+    const cached = addressCache.current.get(addressLookupKey);
+    if (cached) {
+      const far = haversineMeters(cached.lat, cached.lng, pin[0], pin[1]) > ADDRESS_DISTANCE_LIMIT_METERS;
+      queueMicrotask(() => setAddressCheck({ key: addressCheckKey, far }));
+      return;
+    }
+
+    const controller = new AbortController();
+    let requestTimer: ReturnType<typeof setTimeout> | null = null;
+    const debounceTimer = setTimeout(() => {
+      const wait = Math.max(0, lastAddressRequestAt.current + PHOTON_MIN_INTERVAL_MS - Date.now());
+      requestTimer = setTimeout(async () => {
+        lastAddressRequestAt.current = Date.now();
+        try {
+          const { places } = await searchPlaces(addressText, { signal: controller.signal });
+          if (controller.signal.aborted) return;
+          // Area (kecamatan/kota) tidak dipakai agar tidak memberi peringatan palsu.
+          const closest = places.find((place) => !place.isArea);
+          if (!closest) {
+            setAddressCheck({ key: addressCheckKey, far: false });
+            return;
+          }
+          addressCache.current.set(addressLookupKey, { lat: closest.lat, lng: closest.lng });
+          setAddressCheck({
+            key: addressCheckKey,
+            far: haversineMeters(closest.lat, closest.lng, pin[0], pin[1]) > ADDRESS_DISTANCE_LIMIT_METERS,
+          });
+        } catch {
+          if (!controller.signal.aborted) setAddressCheck({ key: addressCheckKey, far: false });
+        }
+      }, wait);
+    }, ADDRESS_DEBOUNCE_MS);
+
+    return () => {
+      clearTimeout(debounceTimer);
+      if (requestTimer) clearTimeout(requestTimer);
+      controller.abort();
+    };
+  }, [addressCheckKey, addressLookupKey, addressText, position]);
 
   /** Area atau GPS kasar hanya menggeser tampilan, tidak pernah memasang pin. */
   const showAreaOnly = useCallback((lat: number, lng: number, text: string) => {
@@ -677,6 +743,14 @@ export function LocationPicker({
       </div>
 
       <div className="space-y-2 px-3 py-3 text-xs text-gray-600">
+        {addressFar && (
+          <p
+            role="status"
+            className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 font-medium text-amber-900"
+          >
+            Alamat dan titik tampaknya berjauhan. Periksa lagi.
+          </p>
+        )}
         {message ? (
           <p
             aria-live="polite"

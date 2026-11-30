@@ -238,6 +238,7 @@ export function SettingsForm({ tenant }: { tenant: TenantSettings }) {
             latitude={hasCoords ? parsedLatitude : null}
             longitude={hasCoords ? parsedLongitude : null}
             accuracy={accuracy}
+            address={address}
             onPick={handleMapPick}
           />
           <p className="mt-2 text-xs text-gray-500">
