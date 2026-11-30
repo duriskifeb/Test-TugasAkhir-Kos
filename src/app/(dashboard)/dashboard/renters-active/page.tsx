@@ -1,20 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { getActiveRenters, type ActiveRenter } from "./actions";
 import { createClient } from "@/lib/supabase/client";
 import { ShieldAlert, Users } from "lucide-react";
 
 export default function RentersActivePage() {
   const [loading, setLoading] = useState(true);
-  const [renters, setRenters] = useState<any[]>([]);
+  const [renters, setRenters] = useState<ActiveRenter[]>([]);
+  const [loadError, setLoadError] = useState("");
   const [isVerified, setIsVerified] = useState(false);
   const [passwordInput, setPasswordInput] = useState("");
   const [authError, setAuthError] = useState("");
   const [verifying, setVerifying] = useState(false);
   
   const supabase = createClient();
-  const router = useRouter();
 
   // Implementasi Relasi <<include>> Login (Verifikasi Sesi/Keamanan)
   const handleVerifySession = async (e: React.FormEvent) => {
@@ -47,15 +48,10 @@ export default function RentersActivePage() {
 
   const fetchRentersData = async () => {
     setLoading(true);
-    // Dummy Data Penyewa (karena struktur tabel detail penyewa mungkin gabung dengan booking/user)
-    // Di aplikasi nyata, join dengan tabel profil penyewa
-    setTimeout(() => {
-        setRenters([
-            { id: 1, name: "Budi Santoso", room: "Kamar A1", phone: "0812345678", date_in: "2023-10-01" },
-            { id: 2, name: "Siti Aminah", room: "Kamar B2", phone: "0898765432", date_in: "2023-11-15" }
-        ]);
-        setLoading(false);
-    }, 1000);
+    const result = await getActiveRenters();
+    setRenters(result.renters);
+    setLoadError(result.error ?? "");
+    setLoading(false);
   };
 
   if (!isVerified) {
@@ -104,12 +100,24 @@ export default function RentersActivePage() {
             <Users className="w-6 h-6" /> Data Penyewa Aktif
         </h1>
         <p className="text-sm text-gray-500 mt-1">Daftar penghuni kos yang masih aktif menyewa saat ini.</p>
+        <Link href="/dashboard/tenants" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">
+          Tambah penghuni atau tandai pindah keluar
+        </Link>
       </div>
+
+      {loadError && (
+        <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-800">
+          {loadError}
+        </div>
+      )}
 
       <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
         {loading ? (
             <div className="p-8 text-center text-gray-500 animate-pulse">Memuat data penghuni...</div>
+        ) : renters.length === 0 ? (
+            <div className="p-8 text-center text-sm text-gray-600">Belum ada penghuni aktif di kos ini.</div>
         ) : (
+            <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
             <thead className="bg-gray-50 text-gray-600 border-b border-gray-200">
               <tr>
@@ -122,14 +130,17 @@ export default function RentersActivePage() {
             <tbody className="divide-y divide-gray-100">
               {renters.map((renter) => (
                 <tr key={renter.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 font-medium text-gray-900">{renter.name}</td>
-                  <td className="px-6 py-4 font-semibold text-blue-600">{renter.room}</td>
-                  <td className="px-6 py-4 text-gray-600">{renter.phone}</td>
-                  <td className="px-6 py-4 text-gray-600">{renter.date_in}</td>
+                  <td className="px-6 py-4 font-medium text-gray-900">{renter.full_name}</td>
+                  <td className="px-6 py-4 font-semibold text-primary">{renter.room_name_snapshot || "-"}</td>
+                  <td className="px-6 py-4 text-gray-600">{renter.phone_number || "-"}</td>
+                  <td className="px-6 py-4 text-gray-600">
+                    {new Date(renter.check_in_date).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+            </div>
         )}
       </div>
     </div>

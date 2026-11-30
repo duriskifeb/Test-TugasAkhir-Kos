@@ -2,7 +2,7 @@ import { BookingsClient } from "./BookingsClient";
 import { getBookings } from "./actions";
 
 export const metadata = {
-  title: "Pemesanan - MamiKos SaaS",
+  title: "Pengajuan Booking",
 };
 
 export default async function BookingsPage() {

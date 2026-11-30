@@ -71,7 +71,10 @@ export function MaintenanceClient({ initialReports, rooms }: { initialReports: R
     window.location.reload();
   }
 
-  const openCount = initialReports.filter(r => r.status === "open").length;
+  // Database menyimpan keluhan baru sebagai "pending", jadi apa pun yang belum ditangani atau selesai dianggap terbuka.
+  const isOpen = (status: string) => status !== "in_progress" && status !== "resolved";
+
+  const openCount = initialReports.filter(r => isOpen(r.status)).length;
   const inProgressCount = initialReports.filter(r => r.status === "in_progress").length;
   const resolvedCount = initialReports.filter(r => r.status === "resolved").length;
 
@@ -169,7 +172,7 @@ export function MaintenanceClient({ initialReports, rooms }: { initialReports: R
                   <td className="p-4 text-right">
                     {updatingId === r.id ? (
                       <Loader2 className="w-4 h-4 animate-spin ml-auto text-gray-500" />
-                    ) : r.status === "open" ? (
+                    ) : isOpen(r.status) ? (
                       <button
                         onClick={() => handleStatusUpdate(r.id, "in_progress")}
                         className="text-xs bg-blue-50 text-blue-700 border border-blue-200 font-bold rounded-lg px-3 py-1.5 hover:bg-blue-100 transition-colors"

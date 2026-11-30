@@ -1,38 +1,14 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getActiveStaffTenantId } from "@/lib/staff";
+import { getCurrentTenantId } from "@/lib/current-tenant";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
 
 // Ambil tenant_id aktif (owner atau staff)
 async function getActiveTenantId(): Promise<string | null> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single();
-  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
-
-  if (profile?.role === "staff" || staffTenantId) {
-    return staffTenantId;
-  } else {
-    const cookieStore = await cookies();
-    const activeTenantId = cookieStore.get("active_tenant_id")?.value;
-    const { data: allTenants } = await supabase
-      .from("tenants")
-      .select("id")
-      .eq("owner_id", user.id);
-    if (!allTenants || allTenants.length === 0) return null;
-    if (activeTenantId && allTenants.some((t) => t.id === activeTenantId)) {
-      return activeTenantId;
-    }
-    return allTenants[0].id;
-  }
+  return user ? getCurrentTenantId(supabase, user) : null;
 }
 
 // Ambil semua laporan keluhan

@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getActiveStaffTenantId } from "@/lib/staff";
+import { getCurrentTenantId } from "@/lib/current-tenant";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -19,17 +19,7 @@ export async function addTenant(formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error("Unauthorized");
 
-  // Undangan aktif lebih diutamakan daripada role profil.
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
-  let tenantId = null;
-
-  if (profile?.role === "staff" || staffTenantId) {
-    tenantId = staffTenantId;
-  } else {
-    const { data: tenantData } = await supabase.from("tenants").select("id").eq("owner_id", user.id).maybeSingle();
-    tenantId = tenantData?.id;
-  }
+  const tenantId = await getCurrentTenantId(supabase, user);
 
   if (!tenantId) throw new Error("Kos belum terdaftar.");
 

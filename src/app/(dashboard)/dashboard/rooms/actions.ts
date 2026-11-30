@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getActiveStaffTenantId } from "@/lib/staff";
+import { getCurrentTenantId } from "@/lib/current-tenant";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Json } from "@/types/database.types";
@@ -61,31 +61,7 @@ export async function createRoom(formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Unauthorized" };
 
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
-  let tenantId = null;
-
-  if (profile?.role === "staff" || staffTenantId) {
-    tenantId = staffTenantId;
-  } else {
-    // Multi-cabang support for owners using cookies
-    const { data: allTenants } = await supabase
-      .from("tenants")
-      .select("id")
-      .eq("owner_id", user.id);
-      
-    if (allTenants && allTenants.length > 0) {
-      const { cookies } = await import("next/headers");
-      const cookieStore = await cookies();
-      const savedTenantId = cookieStore.get('active_tenant_id')?.value;
-      
-      if (savedTenantId && allTenants.some(t => t.id === savedTenantId)) {
-        tenantId = savedTenantId;
-      } else {
-        tenantId = allTenants[0].id;
-      }
-    }
-  }
+  const tenantId = await getCurrentTenantId(supabase, user);
 
   if (!tenantId) {
     return { error: "Kos belum terdaftar." };

@@ -18,7 +18,8 @@ export default async function DashboardPage() {
     .eq("id", user.id)
     .single();
 
-  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
+  // Akun pemilik tetap pemilik walau emailnya masih tercatat sebagai pengelola di kos lain (sama dengan layout).
+  const staffTenantId = profile?.role === "owner" ? null : await getActiveStaffTenantId(supabase, user.email);
   const role = profile?.role === "staff" || staffTenantId ? "staff" : profile?.role || "owner";
   let boardingHouse: { id: string; status: string; name?: string } | null = null;
   let tenantId = null;

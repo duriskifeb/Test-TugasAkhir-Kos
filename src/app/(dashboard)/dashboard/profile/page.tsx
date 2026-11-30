@@ -58,8 +58,8 @@ export default async function ProfilePage() {
     getActiveStaffTenantId(supabase, user.email),
   ]);
 
-  // Sama seperti layout: undangan aktif lebih kuat daripada role lama di profiles.
-  const isStaff = profileRow?.role === "staff" || staffTenantId !== null;
+  // Sama seperti layout: akun pemilik tetap pemilik; untuk akun lain, undangan aktif menentukan peran pengelola.
+  const isStaff = profileRow?.role !== "owner" && (profileRow?.role === "staff" || staffTenantId !== null);
   const isOwner = !isStaff && profileRow?.role === "owner";
   if (!isStaff && !isOwner) {
     redirect("/dashboard");

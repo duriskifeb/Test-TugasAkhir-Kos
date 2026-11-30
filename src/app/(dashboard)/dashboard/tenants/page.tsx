@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Users, Plus, Trash2 } from "lucide-react";
 import { addTenant, removeTenant } from "./actions";
 import { redirect } from "next/navigation";
-import { getActiveStaffTenantId } from "@/lib/staff";
+import { getCurrentTenantId } from "@/lib/current-tenant";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 
 export default async function TenantsPage() {
@@ -11,16 +11,7 @@ export default async function TenantsPage() {
 
   if (!user) redirect("/login");
 
-  // Dapatkan tenant_id untuk user ini (undangan staf lebih diutamakan).
-  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
-  let tenantId = null;
-
-  if (staffTenantId) {
-    tenantId = staffTenantId;
-  } else {
-    const { data: tenantData } = await supabase.from("tenants").select("id").eq("owner_id", user.id).maybeSingle();
-    tenantId = tenantData?.id;
-  }
+  const tenantId = await getCurrentTenantId(supabase, user);
 
   if (!tenantId) return <div>Data Kos Tidak Ditemukan.</div>;
 

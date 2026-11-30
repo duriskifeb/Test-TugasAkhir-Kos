@@ -21,21 +21,22 @@ import { useHydratedPathname } from "@/hooks/useHydratedPathname";
 type NavItem = { name: string; href: string; icon: LucideIcon; showFor: string[] };
 
 // Navigasi mengikuti Use Case Diagram + Website Builder.
+// Pemilik juga mendapat menu operasional pengelola, supaya semua data kos bisa dilihat dan ditindaklanjuti.
 const allNavItems: NavItem[] = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard, showFor: ["owner", "staff"] },
-
-  // Khusus Pemilik
   { name: "Manajemen Cabang", href: "/dashboard/houses", icon: Home, showFor: ["owner"] },
   { name: "Kelola Data Kamar & Harga", href: "/dashboard/rooms", icon: BedDouble, showFor: ["owner"] },
+  { name: "Kelola Data Kamar & Harga", href: "/dashboard/staff-rooms", icon: BedDouble, showFor: ["staff"] },
+
+  // Operasional harian
+  { name: "Kelola Data Penyewa Aktif", href: "/dashboard/renters-active", icon: Users, showFor: ["owner", "staff"] },
+  { name: "Pengajuan Booking", href: "/dashboard/bookings", icon: CalendarCheck, showFor: ["owner", "staff"] },
+  { name: "Verifikasi Pembayaran", href: "/dashboard/payments", icon: CreditCard, showFor: ["owner", "staff"] },
+  { name: "Tindak Lanjut Komplain", href: "/dashboard/maintenance", icon: Wrench, showFor: ["owner", "staff"] },
+
+  // Khusus Pemilik
   { name: "Lihat Laporan Keuangan", href: "/dashboard/financial-report", icon: LineChart, showFor: ["owner"] },
   { name: "Kelola Akun Staf", href: "/dashboard/staff", icon: UserCog, showFor: ["owner"] },
-
-  // Khusus Pengelola
-  { name: "Kelola Data Kamar & Harga", href: "/dashboard/staff-rooms", icon: BedDouble, showFor: ["staff"] },
-  { name: "Kelola Data Penyewa Aktif", href: "/dashboard/renters-active", icon: Users, showFor: ["staff"] },
-  { name: "Tindak Lanjut Komplain", href: "/dashboard/maintenance", icon: Wrench, showFor: ["staff"] },
-  { name: "Verifikasi Pembayaran", href: "/dashboard/payments", icon: CreditCard, showFor: ["staff"] },
-  { name: "Pengajuan Booking", href: "/dashboard/bookings", icon: CalendarCheck, showFor: ["staff"] },
 ];
 
 const builderItem: NavItem = {

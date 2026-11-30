@@ -1,9 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
-import { getActiveStaffTenantId } from "@/lib/staff";
+import { getCurrentTenantId } from "@/lib/current-tenant";
 import { redirect } from "next/navigation";
 import { getMaintenanceReports } from "./actions";
 import { MaintenanceClient } from "./MaintenanceClient";
-import { cookies } from "next/headers";
 
 export const metadata = {
   title: "Keluhan & Maintenance - Dashboard",
@@ -15,28 +14,7 @@ export default async function MaintenancePage() {
 
   if (!user) redirect("/login");
 
-  // Undangan aktif lebih diutamakan daripada role profil.
-  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
-  let tenantId: string | null = null;
-
-  if (staffTenantId) {
-    tenantId = staffTenantId;
-  } else {
-    const cookieStore = await cookies();
-    const activeTenantId = cookieStore.get("active_tenant_id")?.value;
-    const { data: allTenants } = await supabase
-      .from("tenants")
-      .select("id")
-      .eq("owner_id", user.id);
-
-    if (allTenants && allTenants.length > 0) {
-      if (activeTenantId && allTenants.some(t => t.id === activeTenantId)) {
-        tenantId = activeTenantId;
-      } else {
-        tenantId = allTenants[0].id;
-      }
-    }
-  }
+  const tenantId = await getCurrentTenantId(supabase, user);
 
   if (!tenantId) redirect("/dashboard");
 

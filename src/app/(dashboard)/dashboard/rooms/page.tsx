@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { getActiveStaffTenantId } from "@/lib/staff";
+import { getCurrentTenantId } from "@/lib/current-tenant";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Plus, BedDouble, Trash2, Edit } from "lucide-react";
@@ -14,31 +14,7 @@ export default async function RoomsPage() {
     redirect("/login");
   }
 
-  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
-  let tenantId = null;
-
-  if (staffTenantId) {
-    tenantId = staffTenantId;
-  } else {
-    // Owner Logic: Support for active_tenant_id cookie
-    const { data: tenantsData } = await supabase
-      .from("tenants")
-      .select("id")
-      .eq("owner_id", user.id)
-      .order("created_at", { ascending: true });
-      
-    if (tenantsData && tenantsData.length > 0) {
-      const { cookies } = await import("next/headers");
-      const cookieStore = await cookies();
-      const savedTenantId = cookieStore.get('active_tenant_id')?.value;
-      
-      if (savedTenantId && tenantsData.some(t => t.id === savedTenantId)) {
-        tenantId = savedTenantId;
-      } else {
-        tenantId = tenantsData[0].id;
-      }
-    }
-  }
+  const tenantId = await getCurrentTenantId(supabase, user);
 
   if (!tenantId) {
     redirect("/dashboard");

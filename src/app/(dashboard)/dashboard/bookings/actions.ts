@@ -1,40 +1,15 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getActiveStaffTenantId } from "@/lib/staff";
+import { getCurrentTenantId } from "@/lib/current-tenant";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
 
 export async function getBookings() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Unauthorized", data: null };
 
-  const { data: profile } = await supabase.from("profiles").select("role, email").eq("id", user.id).single();
-  let tenantId = null;
-
-  const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
-
-  if (profile?.role === "staff" || staffTenantId) {
-    tenantId = staffTenantId;
-  } else {
-    // Owner logic with multi-branch support via cookies
-    const cookieStore = await cookies();
-    const activeTenantId = cookieStore.get("active_tenant_id")?.value;
-
-    const { data: allTenants } = await supabase
-      .from("tenants")
-      .select("id")
-      .eq("owner_id", user.id);
-
-    if (allTenants && allTenants.length > 0) {
-      if (activeTenantId && allTenants.some(t => t.id === activeTenantId)) {
-        tenantId = activeTenantId;
-      } else {
-        tenantId = allTenants[0].id;
-      }
-    }
-  }
+  const tenantId = await getCurrentTenantId(supabase, user);
 
   if (!tenantId) return { error: "Tenant not found", data: null };
 
