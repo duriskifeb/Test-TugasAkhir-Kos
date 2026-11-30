@@ -17,21 +17,54 @@ export default function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [linkProblem, setLinkProblem] = useState<string | null>(null);
 
   const supabase = useMemo(() => createClient(), []);
 
-  // Tautan dari email membawa kode pemulihan di URL. Supabase menukarnya menjadi sesi
-  // saat klien dibuat, jadi cukup menunggu sesi itu ada.
+  // Supabase mengirim tautan pemulihan dalam dua format: PKCE (?code=...) yang
+  // ditukar otomatis oleh klien, atau token hash (?token_hash=...&type=recovery)
+  // yang harus diverifikasi manual. Keduanya berlaku untuk semua role akun.
   useEffect(() => {
     let active = true;
-    const hasInviteActivationError =
-      new URLSearchParams(window.location.search).get("invite_error") === "activation";
-    supabase.auth.getSession().then(({ data }) => {
-      if (active) {
+    const params = new URLSearchParams(window.location.search);
+    const hasCode = Boolean(params.get("code"));
+    const tokenHash = params.get("token_hash");
+    const isRecoveryToken = params.get("type") === "recovery" && Boolean(tokenHash);
+    const hasInviteActivationError = params.get("invite_error") === "activation";
+
+    async function prepareSession() {
+      try {
+        // Jangan menukar `code` di sini: createBrowserClient sudah melakukannya
+        // sekali saat inisialisasi dan menukarnya dua kali akan menggagalkan tautan.
+        if (!hasCode && isRecoveryToken && tokenHash) {
+          const { error: verifyError } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: "recovery",
+          });
+          if (verifyError) throw verifyError;
+        }
+
+        const { data } = await supabase.auth.getSession();
+        if (!active) return;
         setStatus(data.session ? "ready" : "invalid");
-        setInviteActivationError(hasInviteActivationError);
+        if (!data.session) {
+          setLinkProblem(
+            hasCode
+              ? "Tautan tidak dapat dipakai di browser ini. Buka tautan dari browser yang meminta pengaturan sandi, atau minta tautan baru."
+              : "Tautan tidak valid atau sudah kedaluwarsa. Minta tautan baru.",
+          );
+        }
+      } catch {
+        if (active) {
+          setStatus("invalid");
+          setLinkProblem("Tautan tidak valid atau sudah kedaluwarsa. Minta tautan baru.");
+        }
+      } finally {
+        if (active) setInviteActivationError(hasInviteActivationError);
       }
-    });
+    }
+
+    void prepareSession();
     return () => {
       active = false;
     };
@@ -85,7 +118,8 @@ export default function ResetPasswordPage() {
         <div role="alert" className="rounded-xl border border-gray-200 bg-gray-50 p-5 text-center">
           <p className="font-semibold text-gray-900">Tautan tidak valid atau sudah kedaluwarsa</p>
           <p className="mt-1 text-sm text-gray-600">
-            Untuk undangan pengelola, minta pemilik kos mengirim ulang undangan. Untuk mengatur ulang kata sandi, minta tautan baru.
+            {linkProblem ??
+              "Untuk undangan pengelola, minta pemilik kos mengirim ulang undangan. Untuk mengatur ulang kata sandi, minta tautan baru."}
           </p>
           <Link href="/lupa-sandi" className="btn btn-primary mt-4">
             Minta tautan baru
