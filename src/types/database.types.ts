@@ -410,6 +410,7 @@ export type Database = {
           landmark: string | null
           latitude: number | null
           location_accuracy: number | null
+          location_source: string | null
           location_updated_at: string | null
           longitude: number | null
           facilities: Json | null
@@ -433,6 +434,7 @@ export type Database = {
           landmark?: string | null
           latitude?: number | null
           location_accuracy?: number | null
+          location_source?: string | null
           location_updated_at?: string | null
           longitude?: number | null
           facilities?: Json | null
@@ -456,6 +458,7 @@ export type Database = {
           landmark?: string | null
           latitude?: number | null
           location_accuracy?: number | null
+          location_source?: string | null
           location_updated_at?: string | null
           longitude?: number | null
           facilities?: Json | null
