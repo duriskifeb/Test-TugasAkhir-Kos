@@ -21,8 +21,13 @@ export function RecoveryRedirect() {
     const query = new URLSearchParams(search);
     const fragment = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : "");
     const type = query.get("type") ?? fragment.get("type");
+    const isRecovery =
+      type === "recovery" ||
+      query.has("token_hash") ||
+      fragment.has("token_hash") ||
+      (query.has("code") && !pathname.startsWith("/auth/"));
 
-    if (type !== "recovery") return;
+    if (!isRecovery) return;
 
     router.replace(`${RESET_PATH}${search}${hash}`);
   }, [pathname, router]);

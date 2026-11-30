@@ -1,6 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 
+const RESET_PATH = "/atur-sandi-baru";
+
+/**
+ * Tautan recovery Supabase bisa mendarat di Site URL (/ atau /login) ketika
+ * redirectTo belum terdaftar di Supabase. Karena user biasanya masih login,
+ * aturan /login -> /dashboard menjadikan halaman ganti sandi tidak pernah tampil.
+ * Deteksi lebih awal di sini agar semua peran akun dibelokkan ke halaman reset.
+ */
+function isRecoveryLink(request: NextRequest) {
+  const { pathname, searchParams } = request.nextUrl;
+  if (pathname === RESET_PATH || pathname.startsWith("/auth/")) return false;
+  return (
+    searchParams.get("type") === "recovery" ||
+    searchParams.has("token_hash") ||
+    searchParams.has("code")
+  );
+}
+
 /**
  * Root Next.js Proxy (sebelumnya: Middleware).
  * Di Next.js 16, `middleware.ts` sudah deprecated → gunakan `proxy.ts`.
@@ -16,6 +34,15 @@ export async function proxy(request: NextRequest) {
   requestHeaders.set("x-pathname", pathname);
   const pathAwareRequest = new NextRequest(request, { headers: requestHeaders });
   const { supabaseResponse, user } = await updateSession(pathAwareRequest);
+
+  // Tautan ganti sandi harus menang sebelum aturan login/dashboard di bawah.
+  if (isRecoveryLink(request)) {
+    const resetUrl = request.nextUrl.clone();
+    resetUrl.pathname = RESET_PATH;
+    const resetResponse = NextResponse.redirect(resetUrl);
+    supabaseResponse.cookies.getAll().forEach((cookie) => resetResponse.cookies.set(cookie));
+    return resetResponse;
+  }
 
   // Proteksi semua route di bawah /dashboard
   if (pathname.startsWith("/dashboard") && !user) {
