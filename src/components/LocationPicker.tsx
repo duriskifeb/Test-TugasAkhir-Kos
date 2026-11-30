@@ -2,7 +2,7 @@
 
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   ArrowDown,
   ArrowLeft,
@@ -265,8 +265,7 @@ export function LocationPicker({
     [],
   );
 
-  async function handleLinkSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleLinkSubmit() {
     const raw = linkInput.trim();
     if (!raw || linkBusy) return;
 
@@ -717,7 +716,7 @@ export function LocationPicker({
           </button>
         </div>
 
-        <form onSubmit={handleLinkSubmit} className="mt-2 flex flex-col gap-2 sm:flex-row">
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
           <label htmlFor="maps-link-input" className="sr-only">
             Tempel link Google Maps atau koordinat
           </label>
@@ -729,19 +728,27 @@ export function LocationPicker({
               setLinkInput(event.target.value);
               if (linkMessage) setLinkMessage(null);
             }}
+            onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+              // Jangan sampai Enter ikut mengirim form wizard/Settings di luar peta.
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void handleLinkSubmit();
+              }
+            }}
             placeholder="Tempel link Google Maps atau koordinat, mis. -7.2575, 112.7521"
             autoComplete="off"
             className="field min-w-0 flex-1"
           />
           <button
-            type="submit"
+            type="button"
+            onClick={() => void handleLinkSubmit()}
             disabled={linkBusy || !linkInput.trim()}
             className="btn btn-secondary shrink-0"
           >
             {linkBusy && <Loader2 aria-hidden className="size-4 animate-spin" />}
             Pasang
           </button>
-        </form>
+        </div>
         {linkMessage && (
           <p role="alert" className="mt-2 text-xs font-medium text-red-700">
             {linkMessage}
