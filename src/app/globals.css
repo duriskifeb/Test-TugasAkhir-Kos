@@ -523,7 +523,6 @@
   }
   .landing-hero {
     position: relative;
-    overflow: hidden;
     isolation: isolate;
     background: linear-gradient(145deg, #168bc9 0%, #27a98c 52%, #a4dfb7 100%);
     color: white;
@@ -582,7 +581,6 @@
   }
   .landing-footer {
     position: relative;
-    overflow: hidden;
     background:
       radial-gradient(ellipse at 10% 0%, rgb(91 187 139 / 0.13), transparent 34%),
       linear-gradient(180deg, #f1faf4 0%, #e5f5eb 100%);
@@ -746,9 +744,9 @@
       radial-gradient(ellipse at 4% 88%, rgb(0 105 94 / 0.25), transparent 36%);
   }
   .landing-hero::after {
-    right: -12rem;
-    top: 5rem;
-    width: min(58vw, 52rem);
+    right: -4rem;
+    top: 2rem;
+    width: min(42vw, 32rem);
     aspect-ratio: 1;
     border: 1px solid rgb(255 255 255 / 0.2);
     border-radius: 50%;
