@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-31T00:00:00.000Z",
+  "title": "Design System: Build Kos",
+  "extensions": {
+    "colorMeta": {
+      "primary": { "role": "primary", "displayName": "Cobalt Key", "canonical": "#2f5bdc", "tonalRamp": ["#14234f", "#1d3679", "#203f9c", "#264bc0", "#2f5bdc", "#6b90f1", "#bfd2ff", "#eef3ff"] },
+      "brand-amber": { "role": "secondary", "displayName": "Logo Amber", "canonical": "#fbbf24", "tonalRamp": ["#9a6500", "#c98a06", "#e8a50f", "#fbbf24", "#fcd980", "#fde8b0", "#fef3c7", "#fffaeb"] },
+      "ink": { "role": "neutral", "displayName": "Night Ink", "canonical": "#1c2541", "tonalRamp": ["#141b33", "#1c2541", "#252d4a", "#343e5e", "#4a5578", "#66708f", "#8993b0", "#c8d0e2"] },
+      "gray-50": { "role": "neutral", "displayName": "Grout Ground", "canonical": "#f6f8fc", "tonalRamp": ["#c8d0e2", "#dfe5f1", "#eef1f8", "#f6f8fc", "#ffffff"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Landing H1 and closing CTA, Bricolage Grotesque 800." },
+      "headline": { "displayName": "Headline", "purpose": "Section H2, Bricolage Grotesque 700." },
+      "title": { "displayName": "Title", "purpose": "Card and step headings." },
+      "body": { "displayName": "Body", "purpose": "Geist paragraphs, gray-600." },
+      "label": { "displayName": "Label", "purpose": "Buttons, nav links, legends." },
+      "tile-number": { "displayName": "Tile Number", "purpose": "Room numbers and counts in Geist Mono." }
+    },
+    "shadows": [
+      { "name": "card", "value": "0 1px 2px rgb(28 37 65 / 0.06), 0 10px 28px -14px rgb(28 37 65 / 0.16)", "purpose": "Cards at rest." },
+      { "name": "pop", "value": "0 2px 6px rgb(28 37 65 / 0.08), 0 24px 48px -20px rgb(28 37 65 / 0.28)", "purpose": "Modals and floating panels." },
+      { "name": "field-focus", "value": "0 0 0 3px rgb(47 91 220 / 0.18)", "purpose": "Focused input ring." }
+    ],
+    "motion": [
+      { "name": "ease-out-expo", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Tile hover lift, button press, tile entrance." },
+      { "name": "tile-in", "value": "550ms ease-out-expo, 26ms stagger per tile", "purpose": "Tile floor entrance; disabled under prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main call to action; cobalt fill.",
+      "html": "<button class=\"ds-btn-primary\">Daftar</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border:1px solid transparent;border-radius:8px;background:#2f5bdc;color:#fff;font:600 14px/1 Geist,system-ui,sans-serif;cursor:pointer;transition:background-color .15s}.ds-btn-primary:hover{background:#264bc0}.ds-btn-primary:focus-visible{outline:2px solid #2f5bdc;outline-offset:2px}.ds-btn-primary:active{transform:translateY(1px)}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Quiet alternative action, white with line.",
+      "html": "<button class=\"ds-btn-secondary\">Masuk</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border:1px solid #dfe5f1;border-radius:8px;background:#fff;color:#252d4a;font:600 14px/1 Geist,system-ui,sans-serif;cursor:pointer;transition:background-color .15s,border-color .15s}.ds-btn-secondary:hover{background:#f6f8fc;border-color:#c8d0e2}.ds-btn-secondary:focus-visible{outline:2px solid #2f5bdc;outline-offset:2px}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "44px input with cobalt focus ring.",
+      "html": "<input class=\"ds-field\" placeholder=\"Nama kos\">",
+      "css": ".ds-field{display:block;width:100%;min-height:44px;padding:8px 12px;border:1px solid #c8d0e2;border-radius:8px;background:#fff;color:#1c2541;font:15px Geist,system-ui,sans-serif;transition:border-color .15s,box-shadow .15s}.ds-field:hover{border-color:#8993b0}.ds-field:focus{outline:none;border-color:#2f5bdc;box-shadow:0 0 0 3px rgb(47 91 220/.18)}.ds-field::placeholder{color:#66708f}"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "White container, 14px radius, soft ambient shadow.",
+      "html": "<article class=\"ds-card\"><h3>Penyewa dan booking</h3><p>Data penghuni tersimpan rapi.</p></article>",
+      "css": ".ds-card{padding:24px;border:1px solid #dfe5f1;border-radius:14px;background:#fff;box-shadow:0 1px 2px rgb(28 37 65/.06),0 10px 28px -14px rgb(28 37 65/.16);color:#1c2541;font-family:Geist,system-ui,sans-serif}.ds-card h3{margin:0;font:700 20px/1.25 'Bricolage Grotesque',Geist,sans-serif;letter-spacing:-.025em}.ds-card p{margin:8px 0 0;color:#4a5578}"
+    },
+    {
+      "name": "Tile Available",
+      "kind": "custom",
+      "refersTo": "tile-available",
+      "description": "Empty room: white fill, outline diamond. Hover inverts.",
+      "html": "<button class=\"ds-tile ds-tile-available\"><span class=\"ds-no\">101</span></button>",
+      "css": ".ds-tile{position:relative;display:block;width:72px;aspect-ratio:1;overflow:hidden;border:2px solid #dbe7ff;border-radius:8px;background:#fff;color:#343e5e;font:600 12px 'Geist Mono',monospace;text-align:left;cursor:pointer;transition:transform .18s cubic-bezier(.16,1,.3,1)}.ds-tile::after{content:'';position:absolute;left:50%;top:58%;width:32%;aspect-ratio:1;translate:-50% -50%;rotate:45deg;border:2px solid #2f5bdc;border-radius:3px}.ds-no{position:absolute;left:8px;top:6px}.ds-tile:hover,.ds-tile:focus-visible{transform:translateY(-2px);border-color:#2f5bdc;background:#eef3ff}.ds-tile:hover::after{background:#2f5bdc}"
+    },
+    {
+      "name": "Tile Occupied",
+      "kind": "custom",
+      "refersTo": "tile-occupied",
+      "description": "Occupied room: solid cobalt with white diamond.",
+      "html": "<button class=\"ds-tile ds-tile-occupied\"><span class=\"ds-no\">102</span></button>",
+      "css": ".ds-tile{position:relative;display:block;width:72px;aspect-ratio:1;overflow:hidden;border:2px solid #2f5bdc;border-radius:8px;background:#2f5bdc;color:#fff;font:600 12px 'Geist Mono',monospace;text-align:left;cursor:pointer;transition:transform .18s cubic-bezier(.16,1,.3,1)}.ds-tile::after{content:'';position:absolute;left:50%;top:58%;width:32%;aspect-ratio:1;translate:-50% -50%;rotate:45deg;border:2px solid #fff;background:#fff;border-radius:3px}.ds-no{position:absolute;left:8px;top:6px}.ds-tile:hover,.ds-tile:focus-visible{transform:translateY(-2px);background:#264bc0}"
+    },
+    {
+      "name": "Tile Repair",
+      "kind": "custom",
+      "refersTo": "tile-repair",
+      "description": "Under repair: amber diagonal stripes.",
+      "html": "<button class=\"ds-tile ds-tile-repair\"><span class=\"ds-no\">106</span></button>",
+      "css": ".ds-tile{position:relative;display:block;width:72px;aspect-ratio:1;overflow:hidden;border:2px solid #fbbf24;border-radius:8px;background:repeating-linear-gradient(135deg,#fef3c7 0 6px,#fcd980 6px 9px);color:#1c2541;font:600 12px 'Geist Mono',monospace;text-align:left;cursor:pointer;transition:transform .18s cubic-bezier(.16,1,.3,1)}.ds-tile::after{content:'';position:absolute;left:50%;top:58%;width:32%;aspect-ratio:1;translate:-50% -50%;rotate:45deg;border:2px solid #9a6500;border-radius:3px}.ds-no{position:absolute;left:8px;top:6px}.ds-tile:hover,.ds-tile:focus-visible{transform:translateY(-2px);border-color:#9a6500}"
+    },
+    {
+      "name": "Tile Pending",
+      "kind": "custom",
+      "refersTo": "tile-pending",
+      "description": "Waiting: dotted cobalt mist.",
+      "html": "<button class=\"ds-tile ds-tile-pending\"><span class=\"ds-no\">110</span></button>",
+      "css": ".ds-tile{position:relative;display:block;width:72px;aspect-ratio:1;overflow:hidden;border:2px solid #dbe7ff;border-radius:8px;background:radial-gradient(circle,#96b4fb 1.7px,transparent 1.9px) 0 0/9px 9px,#eef3ff;color:#343e5e;font:600 12px 'Geist Mono',monospace;text-align:left;cursor:pointer;transition:transform .18s cubic-bezier(.16,1,.3,1)}.ds-tile::after{content:'';position:absolute;left:50%;top:58%;width:32%;aspect-ratio:1;translate:-50% -50%;rotate:45deg;border:2px solid #2f5bdc;border-radius:3px}.ds-no{position:absolute;left:8px;top:6px}.ds-tile:hover,.ds-tile:focus-visible{transform:translateY(-2px);border-color:#2f5bdc}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Tegel Kunci",
+    "overview": "One tiled floor. Every room is one tile, and the tile's pattern is its status. The system is light only: a pale blue-gray ground, thin grout-like lines, one cobalt accent, and amber reserved for the logo and for repair. Surfaces are flat ink-on-paper with hard-edged patterns. There are no decorative gradients, no blur, and no photographs or rasters in the shipped system.",
+    "keyCharacteristics": [
+      "Light theme only; no dark mode, no dark surfaces.",
+      "Status is read from pattern first, color second: outline, solid fill with diamond, diagonal stripes, dots.",
+      "Two radii: 8px for controls and tiles, 14px for cards and modals.",
+      "Tinted cool neutrals; no pure gray, no pure black text.",
+      "Indonesian copy, sentence case, short declarative headings ending in a period."
+    ],
+    "rules": [
+      { "name": "The One Accent Rule", "body": "Cobalt is the sole accent. Amber appears only on the logo chip, repair status, and the tile strip.", "section": "colors" },
+      { "name": "The Pattern Before Color Rule", "body": "A status never relies on hue alone; it always carries its tile pattern.", "section": "colors" },
+      { "name": "The Tracking Rule", "body": "Display faces use tight tracking (tracking-tight); headings use text-wrap: balance.", "section": "typography" },
+      { "name": "The Flat-At-Rest Rule", "body": "Surfaces are flat at rest; lift is a state response (tile hover, focus ring), not decoration.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do show room, booking, and payment state with the tile pattern plus a text label (Kosong, Terisi, Perbaikan, Menunggu).",
+      "Do use .btn, .field, .card, .tile classes and primary / gray-* tokens for new screens.",
+      "Do keep text on gray-900 or gray-600 or darker for AA contrast; white text only on cobalt.",
+      "Do label sample data as an example (\"Contoh denah\", \"Contoh alamat halaman kos\").",
+      "Do keep tenant-themed pages legible: fall back to the neutral scale and the 8/14 radii when the owner color is light.",
+      "Do keep Indonesian copy and lang=\"id\"."
+    ],
+    "donts": [
+      "Don't add dark mode or any dark surface band.",
+      "Don't use amber for anything except the logo chip, repair status, and the tile strip.",
+      "Don't introduce a second accent hue or a third radius.",
+      "Don't use decorative gradients, blur, or hard offset shadows; the only gradients are the tile patterns.",
+      "Don't use a two-column hero with a fake dashboard mockup, or three equal feature cards.",
+      "Don't invent testimonials, customers, prices, or usage numbers.",
+      "Don't put the tile strip behind text."
+    ]
+  }
+}

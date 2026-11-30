@@ -37,6 +37,10 @@ export default async function DashboardLayout({
   if (profile?.role === "admin") {
     redirect("/admin/dashboard");
   }
+  // Penyewa punya dashboard sendiri; jangan sampai melihat layar pendaftaran kos milik pemilik.
+  if (profile?.role === "renter" && !staffData) {
+    redirect("/renter/dashboard");
+  }
 
   // Cek apakah user punya kos (atau staff)
   let role = profile?.role || "tenant";

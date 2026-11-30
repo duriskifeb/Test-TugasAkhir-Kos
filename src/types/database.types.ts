@@ -109,6 +109,7 @@ export type Database = {
       }
       maintenance_requests: {
         Row: {
+          reporter_user_id: string | null
           room_name_snapshot: string | null
           created_at: string
           description: string
@@ -120,6 +121,7 @@ export type Database = {
           title: string
         }
         Insert: {
+          reporter_user_id?: string | null
           room_name_snapshot?: string | null
           created_at?: string
           description: string
@@ -132,6 +134,7 @@ export type Database = {
           title: string
         }
         Update: {
+          reporter_user_id?: string | null
           room_name_snapshot?: string | null
           created_at?: string
           description?: string
@@ -241,6 +244,8 @@ export type Database = {
       }
       payments: {
         Row: {
+          proof_submitted_at: string | null
+          proof_rejected_at: string | null
           proof_path: string | null
           unique_code: number | null
           renter_name_snapshot: string
@@ -255,6 +260,8 @@ export type Database = {
           tenant_id: string
         }
         Insert: {
+          proof_submitted_at?: string | null
+          proof_rejected_at?: string | null
           proof_path?: string | null
           unique_code?: number | null
           renter_name_snapshot?: string
@@ -270,6 +277,8 @@ export type Database = {
           boarding_house_id?: string
         }
         Update: {
+          proof_submitted_at?: string | null
+          proof_rejected_at?: string | null
           proof_path?: string | null
           unique_code?: number | null
           renter_name_snapshot?: string
@@ -594,6 +603,8 @@ export type Database = {
       }
       submit_payment_proof: { Args: { p_booking_id: string; p_path: string }; Returns: undefined }
       held_rooms: { Args: { p_tenant_id: string }; Returns: string[] }
+      submit_bill_proof: { Args: { p_payment_id: string; p_path: string }; Returns: undefined }
+      submit_complaint: { Args: { p_renter_id: string; p_title: string; p_description: string }; Returns: string }
       is_staff_invited: { Args: { p_email: string }; Returns: boolean }
       activate_staff_invitation: { Args: never; Returns: boolean }
       setup_boarding_house: { Args: { p_data: Json }; Returns: string }

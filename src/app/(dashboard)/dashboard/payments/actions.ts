@@ -29,8 +29,15 @@ export async function getPaymentsData() {
     .eq("tenant_id", tenantId)
     .eq("status", "active");
 
-  return { 
-    payments: payments || [], 
+  // Bukti bayar ada di penyimpanan privat: dibuatkan tautan sementara (1 jam).
+  const paths = (payments ?? []).map((p) => p.proof_path).filter((path): path is string => !!path);
+  const { data: signed } = paths.length
+    ? await supabase.storage.from("payment-proofs").createSignedUrls(paths, 60 * 60)
+    : { data: [] };
+  const urls = new Map((signed ?? []).map((item) => [item.path, item.signedUrl]));
+
+  return {
+    payments: (payments || []).map((p) => ({ ...p, proof_url: p.proof_path ? urls.get(p.proof_path) ?? null : null })),
     renters: renters || []
   };
 }
@@ -68,6 +75,22 @@ export async function verifyPayment(id: string) {
       paid_at: new Date().toISOString() 
     })
     .eq("id", id);
+
+  if (error) return { error: error.message };
+
+  revalidatePath("/dashboard/payments");
+  return { success: true };
+}
+
+// Bukti tidak sesuai: dilepas dari tagihan dan penyewa diminta mengunggah ulang.
+export async function rejectProof(id: string) {
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("payments")
+    .update({ proof_path: null, proof_submitted_at: null, proof_rejected_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("status", "unpaid");
 
   if (error) return { error: error.message };
 

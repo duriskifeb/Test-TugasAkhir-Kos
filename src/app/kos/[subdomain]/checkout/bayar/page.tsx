@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { bookingCode, isExpired, rentPeriod, rupiah, tanggal, waLink } from "@/lib/rent";
 import { Notice } from "../Notice";
 import { PaymentStep } from "./PaymentStep";
+import { submitProof } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -132,7 +133,7 @@ export default async function PaymentPage(props: {
     <Notice title="Pembayaran">
       <p>Langkah 2 dari 2. Kirim bukti dalam 24 jam; setelah itu booking hangus.</p>
       {summary}
-      <PaymentStep bookingId={booking.id} userId={user.id} amount={amount} askLink={ask} />
+      <PaymentStep id={booking.id} userId={user.id} amount={amount} askLink={ask} submit={submitProof} />
     </Notice>
   );
 }

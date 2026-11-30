@@ -44,3 +44,23 @@ export function waLink(number: string | null | undefined, text: string): string 
   const digits = (number ?? "").replace(/\D/g, "").replace(/^0/, "62");
   return digits.length >= 9 ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null;
 }
+
+/** Tanggal hari ini di Indonesia bagian barat (YYYY-MM-DD), sama dengan acuan di database. */
+export const todayJakarta = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+
+/** Selisih hari dari hari ini ke tanggal itu; negatif berarti sudah lewat. */
+export const daysUntil = (date: string, from = todayJakarta()) => Math.round((Date.parse(date.slice(0, 10)) - Date.parse(from)) / 86400000);
+
+/** Tagihan mulai ditampilkan dan bisa dibayar sekian hari sebelum jatuh tempo. */
+export const BILL_NOTICE_DAYS = 7;
+
+export type BillState = "lunas" | "menunggu" | "terlambat" | "jatuh-tempo" | "terjadwal";
+
+export function billState(bill: { status: string; due_date: string; proof_path?: string | null }): BillState {
+  if (bill.status === "paid") return "lunas";
+  if (bill.proof_path) return "menunggu";
+  const days = daysUntil(bill.due_date);
+  return days < 0 ? "terlambat" : days <= BILL_NOTICE_DAYS ? "jatuh-tempo" : "terjadwal";
+}
+
+export const complaintStatus: Record<string, string> = { pending: "Dilaporkan", open: "Dilaporkan", in_progress: "Diproses", resolved: "Selesai" };

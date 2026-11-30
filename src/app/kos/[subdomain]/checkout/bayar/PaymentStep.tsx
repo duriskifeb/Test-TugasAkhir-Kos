@@ -3,22 +3,24 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Copy, ImagePlus, MessageCircle } from "lucide-react";
-import { submitProof } from "../actions";
 import { PhotoError, preparePhoto } from "@/lib/photo";
 import { PHOTO_ACCEPT } from "@/lib/kos-options";
 import { rupiah } from "@/lib/rent";
 import { createClient } from "@/lib/supabase/client";
 
 type Props = {
-  bookingId: string;
+  /** Id booking atau tagihan yang dibayar. */
+  id: string;
   userId: string;
   amount: number;
   /** Tautan WhatsApp untuk menanyakan rekening tujuan; null bila pemilik belum mengisi nomor. */
   askLink: string | null;
+  /** Server action yang mencatat berkas bukti: submitProof (booking) atau submitBillProof (tagihan). */
+  submit: (id: string, path: string) => Promise<{ error: string } | { success: true }>;
 };
 
 /** Nominal berkode unik, tombol tanya rekening, dan unggah bukti bayar. */
-export function PaymentStep({ bookingId, userId, amount, askLink }: Props) {
+export function PaymentStep({ id, userId, amount, askLink, submit }: Props) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
@@ -48,13 +50,13 @@ export function PaymentStep({ bookingId, userId, amount, askLink }: Props) {
     setBusy("kirim");
     setErrorMsg("");
     const supabase = createClient();
-    const path = `${userId}/${bookingId}-${crypto.randomUUID()}.jpg`;
+    const path = `${userId}/${id}-${crypto.randomUUID()}.jpg`;
     const upload = await supabase.storage.from("payment-proofs").upload(path, file, { contentType: "image/jpeg" });
     if (upload.error) {
       setErrorMsg(`Bukti gagal diunggah: ${upload.error.message}`);
       return setBusy(null);
     }
-    const result = await submitProof(bookingId, path);
+    const result = await submit(id, path);
     if ("error" in result) {
       await supabase.storage.from("payment-proofs").remove([path]);
       setErrorMsg(result.error);
@@ -99,8 +101,8 @@ export function PaymentStep({ bookingId, userId, amount, askLink }: Props) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={preview} alt="Pratinjau bukti pembayaran" className="mb-3 max-h-64 w-full rounded-lg border border-gray-200 bg-gray-100 object-contain" />
         )}
-        <input id="proof" type="file" accept={PHOTO_ACCEPT} onChange={(e) => void choose(e.target.files?.[0])} className="peer sr-only" />
-        <label htmlFor="proof" className="btn btn-secondary w-full cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+        <input id={`proof-${id}`} type="file" accept={PHOTO_ACCEPT} onChange={(e) => void choose(e.target.files?.[0])} className="peer sr-only" />
+        <label htmlFor={`proof-${id}`} className="btn btn-secondary w-full cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
           <ImagePlus aria-hidden className="size-4" />
           {busy === "foto" ? "Memproses..." : file ? "Ganti foto" : "Pilih foto bukti"}
         </label>

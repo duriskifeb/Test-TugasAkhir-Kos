@@ -336,6 +336,33 @@ function approveBooking(id) {
   return renter.id;
 }
 
+// Meniru fungsi database dashboard penyewa (migrasi 20261202000000).
+function submitBillProof(a, user) {
+  const bill = db.payments.find((p) => p.id === a.p_payment_id && db.renters.some((r) => r.id === p.renter_id && r.user_id === user?.id));
+  if (!bill) stop("Tagihan tidak ditemukan.");
+  if (bill.status === "paid") stop("Tagihan ini sudah lunas.");
+  if (bill.proof_path) stop("Bukti sudah dikirim, tunggu verifikasi.");
+  const limit = new Date(); limit.setDate(limit.getDate() + 7);
+  if (bill.due_date > limit.toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" })) stop("Tagihan ini bisa dibayar mulai 7 hari sebelum jatuh tempo.");
+  if (!a.p_path?.startsWith(user.id + "/") || !uploads.some((u) => u.bucket === "payment-proofs" && u.name === a.p_path)) stop("Berkas bukti belum terunggah.");
+  if (db.bookings.some((b) => b.proof_path === a.p_path) || db.payments.some((p) => p.proof_path === a.p_path)) stop("Berkas bukti sudah dipakai.");
+  Object.assign(bill, { proof_path: a.p_path, proof_submitted_at: new Date().toISOString(), proof_rejected_at: null });
+}
+
+function submitComplaint(a, user) {
+  const renter = db.renters.find((r) => r.id === a.p_renter_id && r.user_id === user?.id && r.status === "active");
+  if (!renter) stop("Keluhan hanya bisa dikirim untuk kamar yang sedang Anda tempati.");
+  const title = String(a.p_title ?? "").trim(), description = String(a.p_description ?? "").trim();
+  if (title.length < 3 || title.length > 100) stop("Judul keluhan 3 sampai 100 karakter.");
+  if (description.length < 5 || description.length > 1000) stop("Penjelasan keluhan 5 sampai 1000 karakter.");
+  if (db.maintenance_requests.filter((m) => m.reporter_user_id === user.id && m.tenant_id === renter.tenant_id && m.status !== "resolved").length >= 5)
+    stop("Masih ada 5 keluhan yang belum selesai. Tunggu ditangani terlebih dahulu.");
+  const row = { id: uid(), tenant_id: renter.tenant_id, room_id: renter.room_id, reported_by: renter.full_name, title, description, status: "pending", reporter_user_id: user.id, created_at: new Date().toISOString() };
+  applySnapshot("maintenance_requests", row, null);
+  db.maintenance_requests.push(row);
+  return row.id;
+}
+
 // Meniru fungsi database setup_boarding_house: validasi, pesan, dan hasilnya sama dengan versi SQL.
 function setupBoardingHouse(d, user) {
   const fail = (message, code) => { throw Object.assign(new Error(message), { code }); };
@@ -445,7 +472,8 @@ const server = http.createServer(async (req, res) => {
       const bucket = path.replace("/storage/v1/object/sign/", "");
       const body = (await readBody(req)) || {};
       const user = userFromAuth(req);
-      const canRead = (name) => !!user && (name.startsWith(user.id + "/") || db.bookings.some((b) => b.proof_path === name && (db.tenants.some((t) => t.id === b.boarding_house_id && t.owner_id === user.id) || db.tenant_staffs.some((s) => s.tenant_id === b.boarding_house_id && s.email === user.email && s.status === "active"))));
+      const manages = (tenantId) => db.tenants.some((t) => t.id === tenantId && t.owner_id === user.id) || db.tenant_staffs.some((s) => s.tenant_id === tenantId && s.email === user.email && s.status === "active");
+      const canRead = (name) => !!user && (name.startsWith(user.id + "/") || db.bookings.some((b) => b.proof_path === name && manages(b.boarding_house_id)) || db.payments.some((p) => p.proof_path === name && manages(p.tenant_id)));
       return send(res, 200, (body.paths || []).map((name) => canRead(name) && uploads.some((u) => u.bucket === bucket && u.name === name)
         ? { path: name, signedURL: `/object/sign/${bucket}/${name}?token=tiruan`, error: null }
         : { path: name, signedURL: null, error: "Object not found" }));
@@ -540,11 +568,16 @@ const server = http.createServer(async (req, res) => {
       const fn = path.split("/").pop();
       const body = (await readBody(req)) || {};
       if (fn === "held_rooms") return send(res, 200, heldRooms(body.p_tenant_id));
-      if (["approve_booking", "create_booking", "submit_payment_proof"].includes(fn)) {
-        try {
-          const result = fn === "approve_booking" ? approveBooking(body.p_booking_id) : fn === "create_booking" ? createBooking(body, userFromAuth(req)) : submitProof(body, userFromAuth(req));
-          return send(res, 200, JSON.stringify(result ?? null));
-        } catch (e) { return pgErr(res, 400, e.message, e.code || "P0001"); }
+      const rentalRpc = {
+        approve_booking: () => approveBooking(body.p_booking_id),
+        create_booking: () => createBooking(body, userFromAuth(req)),
+        submit_payment_proof: () => submitProof(body, userFromAuth(req)),
+        submit_bill_proof: () => submitBillProof(body, userFromAuth(req)),
+        submit_complaint: () => submitComplaint(body, userFromAuth(req)),
+      }[fn];
+      if (rentalRpc) {
+        try { return send(res, 200, JSON.stringify(rentalRpc() ?? null)); }
+        catch (e) { return pgErr(res, 400, e.message, e.code || "P0001"); }
       }
       if (fn === "is_admin") return send(res, 200, JSON.stringify(userFromAuth(req)?.meta.role === "admin"));
       if (fn === "is_staff_invited") return send(res, 200, JSON.stringify(db.tenant_staffs.some((s) => s.email.toLowerCase() === String(body.p_email || "").trim().toLowerCase())));

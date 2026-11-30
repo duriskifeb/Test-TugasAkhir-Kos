@@ -51,8 +51,17 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Redirect user yang sudah login dari halaman /login ke dashboard
-  if (pathname === "/login" && user) {
+  // Dashboard penyewa
+  if (pathname.startsWith("/renter") && !user) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.search = "?sebagai=penyewa";
+    return NextResponse.redirect(loginUrl);
+  }
+
+  // Redirect user yang sudah login dari halaman /login ke dashboard.
+  // Pengecualian: tautan masuk penyewa selalu menampilkan form masuk.
+  if (pathname === "/login" && user && request.nextUrl.searchParams.get("sebagai") !== "penyewa") {
     const dashboardUrl = request.nextUrl.clone();
     dashboardUrl.pathname = "/dashboard";
     return NextResponse.redirect(dashboardUrl);

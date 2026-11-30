@@ -3,8 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { getAuthErrorMessage } from "@/lib/auth-error-message";
 import { AuthShell } from "@/components/ui/AuthShell";
@@ -33,7 +33,17 @@ function GoogleIcon() {
 }
 
 export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
   const router = useRouter();
+  // Masuk penyewa: tanpa daftar dan tanpa Google, karena akun penyewa dibuat saat memesan kamar.
+  const asRenter = useSearchParams().get("sebagai") === "penyewa";
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -119,6 +129,12 @@ export default function LoginPage() {
           ? storedRole
           : "owner";
 
+      if (asRenter && finalRole !== "renter") {
+        await supabase.auth.signOut();
+        setError("Akun ini bukan akun penyewa. Pemilik, pengelola, dan admin masuk lewat halaman masuk biasa.");
+        return;
+      }
+
       if (finalRole === "admin") {
         redirectUrl = "/admin/dashboard";
       } else if (finalRole === "renter") {
@@ -165,17 +181,26 @@ export default function LoginPage() {
             height={48}
             className="mx-auto mb-3 size-12 object-contain"
           />
-          <span className="block whitespace-nowrap text-[1.4rem] sm:text-4xl">Selamat Datang Kembali</span>
+          <span className="block whitespace-nowrap text-[1.4rem] sm:text-4xl">{asRenter ? "Masuk Penyewa" : "Selamat Datang Kembali"}</span>
         </>
       }
-      subtitle="Masukkan email dan kata sandi untuk mengakses akun Anda."
+      subtitle={asRenter ? "Pakai email dan kata sandi yang Anda buat saat memesan kamar." : "Masukkan email dan kata sandi untuk mengakses akun Anda."}
       footer={
-        <>
-          Belum punya akun?{" "}
-          <Link href="/register" className="font-semibold text-primary hover:underline">
-            Daftar sekarang
-          </Link>
-        </>
+        asRenter ? (
+          <>
+            Belum punya akun? Akun penyewa dibuat otomatis saat Anda memesan kamar.{" "}
+            <Link href="/login" className="font-semibold text-primary hover:underline">
+              Masuk sebagai pengelola atau pemilik
+            </Link>
+          </>
+        ) : (
+          <>
+            Belum punya akun?{" "}
+            <Link href="/register" className="font-semibold text-primary hover:underline">
+              Daftar sekarang
+            </Link>
+          </>
+        )
       }
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
@@ -261,6 +286,8 @@ export default function LoginPage() {
         </div>
       )}
 
+      {!asRenter && (
+        <>
       <div className="mt-5 flex items-center gap-3">
         <span className="h-px flex-1 bg-gray-200" aria-hidden="true" />
         <span className="text-xs font-semibold text-gray-500">or</span>
@@ -276,6 +303,8 @@ export default function LoginPage() {
         <GoogleIcon />
         {googleLoading ? "Menghubungkan..." : "Masuk dengan Google"}
       </button>
+        </>
+      )}
     </AuthShell>
   );
 }

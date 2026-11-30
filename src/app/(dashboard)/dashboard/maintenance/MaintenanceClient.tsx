@@ -18,6 +18,7 @@ interface Report {
   created_at: string;
   resolved_at?: string | null;
   room_name_snapshot?: string | null;
+  reported_by?: string | null;
 }
 
 export function MaintenanceClient({ initialReports, rooms }: { initialReports: Report[], rooms: Room[] }) {
@@ -156,7 +157,9 @@ export function MaintenanceClient({ initialReports, rooms }: { initialReports: R
                     {r.room_name_snapshot || <span className="text-gray-500 font-normal italic">Area Umum</span>}
                   </td>
                   <td className="p-4 text-sm text-gray-600 max-w-xs">
+                    {r.title && r.title !== "Laporan Baru" && <p className="font-semibold text-gray-900">{r.title}</p>}
                     <p className="line-clamp-2">{r.description}</p>
+                    {r.reported_by && <p className="mt-1 text-xs text-gray-500">Pelapor: {r.reported_by}</p>}
                   </td>
                   <td className="p-4">
                     {getPriorityBadge(r.priority)}

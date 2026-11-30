@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Banknote, CheckCircle, Clock, AlertCircle, Info } from "lucide-react";
-import { verifyPayment } from "./actions";
+import { rejectProof, verifyPayment } from "./actions";
+import { billState } from "@/lib/rent";
 
 export default function PaymentsClient({ initialPayments, renters, tenantId }: { initialPayments: any[], renters: any[], tenantId: string }) {
   const [payments, setPayments] = useState(initialPayments);
@@ -12,29 +13,47 @@ export default function PaymentsClient({ initialPayments, renters, tenantId }: {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
   };
 
-  const getStatusBadge = (status: string, dueDate: string) => {
-    if (status === 'paid') {
-      return <span className="flex items-center gap-1.5 px-3 py-1 bg-green-50 text-green-700 rounded-full text-xs font-bold border border-green-200"><CheckCircle className="w-3 h-3" /> Lunas</span>;
+  const badge = "flex w-fit items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border";
+  const getStatusBadge = (payment: Parameters<typeof billState>[0]) => {
+    switch (billState(payment)) {
+      case "lunas":
+        return <span className={`${badge} bg-green-50 text-green-700 border-green-200`}><CheckCircle className="w-3 h-3" /> Lunas</span>;
+      case "menunggu":
+        return <span className={`${badge} bg-amber-50 text-amber-800 border-amber-200`}><Clock className="w-3 h-3" /> Menunggu Verifikasi</span>;
+      case "terlambat":
+        return <span className={`${badge} bg-red-50 text-red-700 border-red-200`}><AlertCircle className="w-3 h-3" /> Jatuh Tempo</span>;
+      case "terjadwal":
+        return <span className={`${badge} bg-gray-100 text-gray-700 border-gray-200`}><Clock className="w-3 h-3" /> Terjadwal</span>;
+      default:
+        return <span className={`${badge} bg-orange-50 text-orange-700 border-orange-200`}><Clock className="w-3 h-3" /> Belum Lunas</span>;
     }
-    
-    const isOverdue = new Date(dueDate) < new Date();
-    if (isOverdue) {
-      return <span className="flex items-center gap-1.5 px-3 py-1 bg-red-50 text-red-700 rounded-full text-xs font-bold border border-red-200"><AlertCircle className="w-3 h-3" /> Jatuh Tempo</span>;
-    }
-
-    return <span className="flex items-center gap-1.5 px-3 py-1 bg-orange-50 text-orange-700 rounded-full text-xs font-bold border border-orange-200"><Clock className="w-3 h-3" /> Belum Lunas</span>;
   };
 
-  const handleVerify = async (id: string) => {
-    if (!confirm("Verifikasi bahwa tagihan ini telah LUNAS?")) return;
-    const res = await verifyPayment(id);
+  const handleVerify = async (payment: { id: string; amount: number; proof_path?: string | null }) => {
+    const question = payment.proof_path
+      ? `Sudah mencocokkan ${formatCurrency(payment.amount)} di mutasi rekening atau e-wallet? Foto bukti saja bisa dipalsukan.`
+      : "Verifikasi bahwa tagihan ini telah LUNAS?";
+    if (!confirm(question)) return;
+    const res = await verifyPayment(payment.id);
     if (res.success) {
       window.location.reload();
+    } else {
+      alert("Gagal memverifikasi: " + res.error);
+    }
+  };
+
+  const handleReject = async (id: string) => {
+    if (!confirm("Tolak bukti ini? Penyewa akan diminta mengunggah ulang.")) return;
+    const res = await rejectProof(id);
+    if (res.success) {
+      window.location.reload();
+    } else {
+      alert("Gagal menolak bukti: " + res.error);
     }
   };
 
   const totalPaid = payments.filter(p => p.status === 'paid').reduce((acc, curr) => acc + curr.amount, 0);
-  const totalUnpaid = payments.filter(p => p.status === 'unpaid').reduce((acc, curr) => acc + curr.amount, 0);
+  const totalUnpaid = payments.filter(p => p.status === 'unpaid' && billState(p) !== "terjadwal").reduce((acc, curr) => acc + curr.amount, 0);
 
   return (
     <div className="space-y-6">
@@ -78,7 +97,7 @@ export default function PaymentsClient({ initialPayments, renters, tenantId }: {
             <Clock className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-sm text-gray-500 font-medium">Total Belum Dibayar</div>
+            <div className="text-sm text-gray-500 font-medium">Belum Dibayar (jatuh tempo ≤ 7 hari)</div>
             <div className="text-xl font-bold text-gray-900">{formatCurrency(totalUnpaid)}</div>
           </div>
         </div>
@@ -124,7 +143,12 @@ export default function PaymentsClient({ initialPayments, renters, tenantId }: {
                     {formatCurrency(p.amount)}
                   </td>
                   <td className="p-4">
-                    {getStatusBadge(p.status, p.due_date)}
+                    {getStatusBadge(p)}
+                    {p.proof_url && (
+                      <a href={p.proof_url} target="_blank" rel="noopener noreferrer" className="mt-1 block text-xs font-semibold text-primary hover:underline">
+                        Lihat bukti
+                      </a>
+                    )}
                     {p.status === 'paid' && p.paid_at && (
                       <div className="text-[10px] text-gray-500 mt-1">
                         Tgl bayar: {new Date(p.paid_at).toLocaleDateString('id-ID')}
@@ -133,12 +157,22 @@ export default function PaymentsClient({ initialPayments, renters, tenantId }: {
                   </td>
                   <td className="p-4 text-right">
                     {p.status === 'unpaid' ? (
-                      <button
-                        onClick={() => handleVerify(p.id)}
-                        className="text-xs bg-green-50 text-green-700 border border-green-200 font-bold rounded-lg px-3 py-1.5 hover:bg-green-100 transition-colors"
-                      >
-                        Verifikasi Lunas
-                      </button>
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {p.proof_path && (
+                          <button
+                            onClick={() => handleReject(p.id)}
+                            className="text-xs bg-red-50 text-red-700 border border-red-200 font-bold rounded-lg px-3 py-1.5 hover:bg-red-100 transition-colors"
+                          >
+                            Tolak Bukti
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleVerify(p)}
+                          className="text-xs bg-green-50 text-green-700 border border-green-200 font-bold rounded-lg px-3 py-1.5 hover:bg-green-100 transition-colors"
+                        >
+                          Verifikasi Lunas
+                        </button>
+                      </div>
                     ) : (
                       <span className="text-xs text-gray-500 font-medium">Selesai</span>
                     )}

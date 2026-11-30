@@ -1,0 +1,19 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "inter",
+        "createdAt": "2026-10-31T12:44:20.581Z",
+        "reason": "Font tema tenant, bukan font sistem: default kolom tenants.theme (migrasi 20260813000005) dan opsi di BuilderForm; dipilih pemilik kos per tenant. Diputuskan oleh agen berdasarkan kode, bukan konfirmasi pengguna."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "merriweather",
+        "createdAt": "2026-11-04T15:42:38.101Z"
+      }
+    ]
+  }
+}
