@@ -133,6 +133,50 @@ export type Database = {
           },
         ]
       }
+      location_handoffs: {
+        Row: {
+          accuracy: number | null
+          created_at: string
+          expires_at: string
+          id: string
+          latitude: number | null
+          longitude: number | null
+          owner_id: string
+          token: string
+          used: boolean
+        }
+        Insert: {
+          accuracy?: number | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          latitude?: number | null
+          longitude?: number | null
+          owner_id: string
+          token: string
+          used?: boolean
+        }
+        Update: {
+          accuracy?: number | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          latitude?: number | null
+          longitude?: number | null
+          owner_id?: string
+          token?: string
+          used?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "location_handoffs_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       page_sections: {
         Row: {
           content: Json
@@ -497,6 +541,10 @@ export type Database = {
       activate_staff_invitation: { Args: never; Returns: boolean }
       setup_boarding_house: { Args: { p_data: Json }; Returns: string }
       resubmit_tenant_revision: { Args: { p_tenant_id: string; p_data: Json }; Returns: undefined }
+      submit_location_handoff: {
+        Args: { p_token: string; p_lat: number; p_lng: number; p_accuracy: number }
+        Returns: undefined
+      }
     }
     Enums: {
       room_status: "available" | "occupied" | "maintenance"
