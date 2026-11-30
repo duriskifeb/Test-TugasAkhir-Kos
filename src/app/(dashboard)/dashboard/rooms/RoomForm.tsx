@@ -16,6 +16,9 @@ type RoomFormProps = {
     tenant_type?: string | null;
     size_length?: number | null;
     size_width?: number | null;
+    price_daily?: number | null;
+    price_weekly?: number | null;
+    price_yearly?: number | null;
   };
 };
 
@@ -107,6 +110,24 @@ export function RoomForm({ action, submitLabel, room }: RoomFormProps) {
               className="field"
             />
           </div>
+
+          {(
+            [
+              ["price_daily", "Harga Harian (Rp)", room?.price_daily],
+              ["price_weekly", "Harga Mingguan (Rp)", room?.price_weekly],
+              ["price_yearly", "Harga Tahunan (Rp)", room?.price_yearly],
+            ] as const
+          ).map(([name, label, value]) => (
+            <div key={name}>
+              <label htmlFor={name} className="mb-2 block text-sm font-bold text-gray-700">
+                {label}
+              </label>
+              <input id={name} type="number" name={name} min={1000} step={1000} defaultValue={value ?? ""} placeholder="Otomatis" className="field" />
+              {/* Penanda: harga ini pernah diisi, jadi mengosongkannya harus ikut disimpan. */}
+              {value != null && <input type="hidden" name={`had_${name}`} value="1" />}
+              <p className="mt-1 text-xs text-gray-600">Kosongkan untuk dihitung dari harga bulanan.</p>
+            </div>
+          ))}
 
           <div>
             <label htmlFor="room-status" className="mb-2 block text-sm font-bold text-gray-700">

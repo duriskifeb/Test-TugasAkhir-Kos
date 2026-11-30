@@ -266,17 +266,73 @@ function userFromAuth(req) {
 }
 
 // ---------------------------------------------------------------- RPC tiruan
+// Meniru fungsi database pemesanan (migrasi 20261201000000): aturan dan pesannya disamakan dengan versi SQL.
+const stop = (message, code = "22023") => { throw Object.assign(new Error(message), { code }); };
+const heldRooms = (tenantId) => [...new Set(db.bookings.filter((b) => b.boarding_house_id === tenantId && b.status === "pending" && b.proof_path).map((b) => b.room_id))];
+function periodPrice(room, period) {
+  const monthly = Number(room.price), round = (n) => Math.max(Math.round(n / 1000) * 1000, 1000);
+  return period === "harian" ? Number(room.price_daily) || round(monthly / 30) : period === "mingguan" ? Number(room.price_weekly) || round(monthly / 4)
+    : period === "tahunan" ? Number(room.price_yearly) || monthly * 12 : monthly;
+}
+const uniqueCode = () => 1 + Math.floor(Math.random() * 999);
+
+function createBooking(a, user) {
+  if (!user) stop("Silakan masuk atau buat akun penyewa terlebih dahulu.", "28000");
+  if (db.profiles.find((p) => p.id === user.id)?.role !== "renter") stop("Akun ini bukan akun penyewa. Gunakan email lain untuk menyewa.", "42501");
+  const max = { harian: 30, mingguan: 12, bulanan: 12, tahunan: 3 }[a.p_period];
+  if (!max || !(a.p_count >= 1 && a.p_count <= max)) stop("Jenis atau lama sewa tidak sesuai.");
+  if (!a.p_check_in || a.p_check_in < new Date().toISOString().slice(0, 10)) stop("Tanggal masuk tidak sesuai. Pilih hari ini sampai satu tahun ke depan.");
+  const room = db.rooms.find((r) => r.id === a.p_room_id && !r.deleted_at);
+  if (!room || db.tenants.find((t) => t.id === room.boarding_house_id)?.status !== "VERIFIED") stop("Kamar tidak ditemukan.");
+  if (room.status !== "available") stop("Kamar ini sudah terisi atau sedang diperbaiki.");
+  if (heldRooms(room.boarding_house_id).includes(room.id)) stop("Kamar ini sudah dibooking orang lain.");
+  const mine = (b) => b.user_id === user.id && b.boarding_house_id === room.boarding_house_id && b.status === "pending";
+  if (db.renters.some((r) => r.user_id === user.id && r.tenant_id === room.boarding_house_id && r.status === "active")) stop("Anda masih menyewa kamar di kos ini.");
+  if (db.bookings.some((b) => mine(b) && b.proof_path)) stop("Anda sudah punya booking di kos ini yang menunggu verifikasi.");
+  db.bookings = db.bookings.filter((b) => !(mine(b) && !b.proof_path));
+  const price = periodPrice(room, a.p_period);
+  const due = a.p_period === "harian" || a.p_period === "mingguan" ? price * a.p_count : price;
+  const code = uniqueCode();
+  const row = { id: uid(), boarding_house_id: room.boarding_house_id, room_id: room.id, user_id: user.id, renter_name: a.p_name.trim(), renter_phone: a.p_phone.trim(), renter_email: user.email,
+    planned_check_in: a.p_check_in, status: "pending", additional_notes: null, rent_period: a.p_period, rent_count: a.p_count, period_price: price, total_price: price * a.p_count,
+    unique_code: code, amount_payable: due + code, proof_path: null, proof_submitted_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+  applySnapshot("bookings", row, null);
+  db.bookings.push(row);
+  return row.id;
+}
+
+function submitProof(a, user) {
+  const b = db.bookings.find((x) => x.id === a.p_booking_id && x.user_id === user?.id);
+  if (!b) stop("Booking tidak ditemukan.");
+  if (b.status !== "pending") stop("Booking ini sudah diproses.");
+  if (b.proof_path) stop("Bukti pembayaran sudah dikirim.");
+  if (!a.p_path?.startsWith(user.id + "/") || !uploads.some((u) => u.bucket === "payment-proofs" && u.name === a.p_path)) stop("Berkas bukti belum terunggah.");
+  const room = db.rooms.find((r) => r.id === b.room_id);
+  if (room?.status !== "available" || heldRooms(b.boarding_house_id).includes(b.room_id)) stop("Kamar ini baru saja diambil orang lain. Kalau sudah transfer, hubungi pemilik lewat WhatsApp.");
+  b.proof_path = a.p_path; b.proof_submitted_at = new Date().toISOString();
+}
+
 function approveBooking(id) {
   const b = db.bookings.find((x) => x.id === id);
   if (!b) throw new Error("Booking tidak ditemukan.");
   if (b.status !== "pending") throw new Error("Booking sudah diproses.");
+  if (b.rent_period && !b.proof_path) throw new Error("Penyewa belum mengunggah bukti pembayaran.");
+  const room = db.rooms.find((r) => r.id === b.room_id);
+  if (room && room.status !== "available") throw new Error("Kamar sudah tidak tersedia.");
   b.status = "approved"; b.updated_at = new Date().toISOString();
-  const renter = { id: uid(), tenant_id: b.boarding_house_id, room_id: b.room_id, full_name: b.renter_name, phone_number: b.renter_phone, check_in_date: b.planned_check_in, status: "active", created_at: new Date().toISOString() };
+  const step = (date, n) => { const d = new Date(date); if (b.rent_period === "harian") d.setDate(d.getDate() + n); else if (b.rent_period === "mingguan") d.setDate(d.getDate() + 7 * n); else if (b.rent_period === "tahunan") d.setFullYear(d.getFullYear() + n); else d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); };
+  const renter = { id: uid(), tenant_id: b.boarding_house_id, room_id: b.room_id, full_name: b.renter_name, phone_number: b.renter_phone, check_in_date: b.planned_check_in, status: "active", created_at: new Date().toISOString(),
+    user_id: b.user_id ?? null, rent_period: b.rent_period ?? "bulanan", check_out_date: b.rent_count ? step(b.planned_check_in, b.rent_count) : null };
   applySnapshot("renters", renter, null); db.renters.push(renter);
-  const room = db.rooms.find((r) => r.id === b.room_id); if (room) room.status = "occupied";
-  const pay = { id: uid(), tenant_id: b.boarding_house_id, renter_id: renter.id, amount: renter.monthly_rent_snapshot ?? 0, status: "unpaid", paid_at: null, created_at: new Date().toISOString(),
-    due_date: new Date(new Date(b.planned_check_in).getTime() + 7 * 86400000).toISOString().slice(0, 10) };
-  applySnapshot("payments", pay, null); db.payments.push(pay);
+  if (room) room.status = "occupied";
+  const bill = (extra) => { const pay = { id: uid(), tenant_id: b.boarding_house_id, renter_id: renter.id, paid_at: null, created_at: new Date().toISOString(), proof_path: null, unique_code: null, ...extra }; applySnapshot("payments", pay, null); db.payments.push(pay); };
+  if (!b.rent_period) bill({ amount: renter.monthly_rent_snapshot ?? 0, status: "unpaid", due_date: new Date(new Date(b.planned_check_in).getTime() + 7 * 86400000).toISOString().slice(0, 10) });
+  else {
+    bill({ amount: b.amount_payable, status: "paid", paid_at: new Date().toISOString(), due_date: b.planned_check_in, proof_path: b.proof_path, unique_code: b.unique_code });
+    if (b.rent_period === "bulanan" || b.rent_period === "tahunan")
+      for (let i = 1; i < b.rent_count; i++) { const code = uniqueCode(); bill({ amount: b.period_price + code, status: "unpaid", due_date: step(b.planned_check_in, i), unique_code: code }); }
+  }
+  db.bookings.filter((x) => x.room_id === b.room_id && x.status === "pending" && x.id !== b.id).forEach((x) => { x.status = "rejected"; });
   return renter.id;
 }
 
@@ -381,6 +437,19 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "image/svg+xml" });
       return res.end(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="${hue}"/><text x="400" y="310" font-family="sans-serif" font-size="40" fill="#1c2541" text-anchor="middle">Foto contoh ${n}</text></svg>`);
     }
+    if (path.startsWith("/storage/v1/object/sign/")) {
+      if (req.method === "GET") {
+        res.writeHead(200, { "Content-Type": "image/svg+xml" });
+        return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="480"><rect width="360" height="480" fill="#e7f6ee"/><text x="180" y="240" font-family="sans-serif" font-size="22" fill="#087c67" text-anchor="middle">Bukti transfer (contoh)</text></svg>');
+      }
+      const bucket = path.replace("/storage/v1/object/sign/", "");
+      const body = (await readBody(req)) || {};
+      const user = userFromAuth(req);
+      const canRead = (name) => !!user && (name.startsWith(user.id + "/") || db.bookings.some((b) => b.proof_path === name && (db.tenants.some((t) => t.id === b.boarding_house_id && t.owner_id === user.id) || db.tenant_staffs.some((s) => s.tenant_id === b.boarding_house_id && s.email === user.email && s.status === "active"))));
+      return send(res, 200, (body.paths || []).map((name) => canRead(name) && uploads.some((u) => u.bucket === bucket && u.name === name)
+        ? { path: name, signedURL: `/object/sign/${bucket}/${name}?token=tiruan`, error: null }
+        : { path: name, signedURL: null, error: "Object not found" }));
+    }
     // Daftar unggahan untuk pengujian (hanya ada di server tiruan ini).
     if (path === "/__uploads") return send(res, 200, uploads);
     if (path.startsWith("/storage/v1/object/") && req.method === "POST") {
@@ -390,6 +459,13 @@ const server = http.createServer(async (req, res) => {
       const file = multipartFile(raw, req.headers["content-type"] || "");
       const storageErr = (status, error, message) => send(res, status, { statusCode: String(status), error, message });
 
+      // Meniru bucket privat payment-proofs: folder sendiri, hanya gambar, maksimal 5 MB.
+      if (bucket === "payment-proofs") {
+        const user = userFromAuth(req);
+        if (!user || name.split("/")[0] !== user.id) return storageErr(403, "Unauthorized", "new row violates row-level security policy");
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return storageErr(415, "invalid_mime_type", "mime type is not supported");
+        if (file.bytes.length > 5 * 1024 * 1024) return storageErr(413, "Payload too large", "The object exceeded the maximum allowed size");
+      }
       // Meniru kebijakan dan batas bucket tenant-assets (migrasi 20261101030000).
       if (bucket === "tenant-assets") {
         const user = userFromAuth(req);
@@ -402,6 +478,14 @@ const server = http.createServer(async (req, res) => {
       const has = (text) => file.bytes.includes(Buffer.from(text));
       uploads.push({ bucket, name, contentType: file.type, size: file.bytes.length, magic: file.bytes.subarray(0, 4).toString("hex"), hasExif: has("Exif"), hasGps: has("GPS"), hasSecret: has("KOORDINAT-RAHASIA") });
       return send(res, 200, { Key: `${bucket}/${name}`, Id: uid() });
+    }
+    if (path === "/storage/v1/object/payment-proofs" && req.method === "DELETE") {
+      const user = userFromAuth(req);
+      for (const name of ((await readBody(req)) || {}).prefixes || []) {
+        const i = uploads.findIndex((u) => u.bucket === "payment-proofs" && u.name === name);
+        if (i >= 0 && user && name.startsWith(user.id + "/") && !db.bookings.some((b) => b.proof_path === name)) uploads.splice(i, 1);
+      }
+      return send(res, 200, []);
     }
     // Hapus berkas (supabase.storage.remove): hanya di folder sendiri atau folder kos milik sendiri.
     if (path === "/storage/v1/object/tenant-assets" && req.method === "DELETE") {
@@ -455,7 +539,13 @@ const server = http.createServer(async (req, res) => {
     if (path.startsWith("/rest/v1/rpc/")) {
       const fn = path.split("/").pop();
       const body = (await readBody(req)) || {};
-      if (fn === "approve_booking") return send(res, 200, JSON.stringify(approveBooking(body.p_booking_id)));
+      if (fn === "held_rooms") return send(res, 200, heldRooms(body.p_tenant_id));
+      if (["approve_booking", "create_booking", "submit_payment_proof"].includes(fn)) {
+        try {
+          const result = fn === "approve_booking" ? approveBooking(body.p_booking_id) : fn === "create_booking" ? createBooking(body, userFromAuth(req)) : submitProof(body, userFromAuth(req));
+          return send(res, 200, JSON.stringify(result ?? null));
+        } catch (e) { return pgErr(res, 400, e.message, e.code || "P0001"); }
+      }
       if (fn === "is_admin") return send(res, 200, JSON.stringify(userFromAuth(req)?.meta.role === "admin"));
       if (fn === "is_staff_invited") return send(res, 200, JSON.stringify(db.tenant_staffs.some((s) => s.email.toLowerCase() === String(body.p_email || "").trim().toLowerCase())));
       if (fn === "setup_boarding_house") {

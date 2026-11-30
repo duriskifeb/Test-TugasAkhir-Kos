@@ -16,6 +16,15 @@ export type Database = {
     Tables: {
       bookings: {
         Row: {
+          user_id: string | null
+          rent_period: string | null
+          rent_count: number | null
+          period_price: number | null
+          total_price: number | null
+          unique_code: number | null
+          amount_payable: number | null
+          proof_path: string | null
+          proof_submitted_at: string | null
           room_name_snapshot: string
           room_price_snapshot: number
           boarding_house_name_snapshot: string
@@ -32,6 +41,15 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          user_id?: string | null
+          rent_period?: string | null
+          rent_count?: number | null
+          period_price?: number | null
+          total_price?: number | null
+          unique_code?: number | null
+          amount_payable?: number | null
+          proof_path?: string | null
+          proof_submitted_at?: string | null
           room_name_snapshot?: string
           room_price_snapshot?: number
           boarding_house_name_snapshot?: string
@@ -48,6 +66,15 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          user_id?: string | null
+          rent_period?: string | null
+          rent_count?: number | null
+          period_price?: number | null
+          total_price?: number | null
+          unique_code?: number | null
+          amount_payable?: number | null
+          proof_path?: string | null
+          proof_submitted_at?: string | null
           room_name_snapshot?: string
           room_price_snapshot?: number
           boarding_house_name_snapshot?: string
@@ -214,6 +241,8 @@ export type Database = {
       }
       payments: {
         Row: {
+          proof_path: string | null
+          unique_code: number | null
           renter_name_snapshot: string
           room_name_snapshot: string | null
           amount: number
@@ -226,6 +255,8 @@ export type Database = {
           tenant_id: string
         }
         Insert: {
+          proof_path?: string | null
+          unique_code?: number | null
           renter_name_snapshot?: string
           room_name_snapshot?: string | null
           amount: number
@@ -239,6 +270,8 @@ export type Database = {
           boarding_house_id?: string
         }
         Update: {
+          proof_path?: string | null
+          unique_code?: number | null
           renter_name_snapshot?: string
           room_name_snapshot?: string | null
           amount?: number
@@ -303,6 +336,9 @@ export type Database = {
       }
       renters: {
         Row: {
+          user_id: string | null
+          rent_period: string | null
+          check_out_date: string | null
           room_name_snapshot: string | null
           monthly_rent_snapshot: number | null
           check_in_date: string
@@ -315,6 +351,9 @@ export type Database = {
           tenant_id: string
         }
         Insert: {
+          user_id?: string | null
+          rent_period?: string | null
+          check_out_date?: string | null
           room_name_snapshot?: string | null
           monthly_rent_snapshot?: number | null
           check_in_date: string
@@ -328,6 +367,9 @@ export type Database = {
           boarding_house_id?: string
         }
         Update: {
+          user_id?: string | null
+          rent_period?: string | null
+          check_out_date?: string | null
           room_name_snapshot?: string | null
           monthly_rent_snapshot?: number | null
           check_in_date?: string
@@ -359,6 +401,9 @@ export type Database = {
       }
       rooms: {
         Row: {
+          price_daily: number | null
+          price_weekly: number | null
+          price_yearly: number | null
           deleted_at: string | null
           boarding_house_id: string
           created_at: string
@@ -373,6 +418,9 @@ export type Database = {
           status: Database["public"]["Enums"]["room_status"]
         }
         Insert: {
+          price_daily?: number | null
+          price_weekly?: number | null
+          price_yearly?: number | null
           deleted_at?: string | null
           boarding_house_id: string
           created_at?: string
@@ -387,6 +435,9 @@ export type Database = {
           status?: Database["public"]["Enums"]["room_status"]
         }
         Update: {
+          price_daily?: number | null
+          price_weekly?: number | null
+          price_yearly?: number | null
           deleted_at?: string | null
           boarding_house_id?: string
           created_at?: string
@@ -537,6 +588,12 @@ export type Database = {
     Functions: {
       is_admin: { Args: never; Returns: boolean }
       approve_booking: { Args: { p_booking_id: string }; Returns: string }
+      create_booking: {
+        Args: { p_room_id: string; p_period: string; p_count: number; p_check_in: string; p_name: string; p_phone: string }
+        Returns: string
+      }
+      submit_payment_proof: { Args: { p_booking_id: string; p_path: string }; Returns: undefined }
+      held_rooms: { Args: { p_tenant_id: string }; Returns: string[] }
       is_staff_invited: { Args: { p_email: string }; Returns: boolean }
       activate_staff_invitation: { Args: never; Returns: boolean }
       setup_boarding_house: { Args: { p_data: Json }; Returns: string }

@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentTenantId } from "@/lib/current-tenant";
+import { isExpired } from "@/lib/rent";
 import { revalidatePath } from "next/cache";
 
 export async function getBookings() {
@@ -25,7 +26,30 @@ export async function getBookings() {
     return { error: error.message || "Failed to fetch bookings", data: null };
   }
 
-  return { error: null, data, tenantId };
+  // Booking yang tidak dibayar dalam 24 jam sudah hangus, jadi tidak perlu ditinjau.
+  const visible = (data ?? []).filter((booking) => !isExpired(booking));
+
+  // Bukti bayar ada di penyimpanan privat: dibuatkan tautan sementara (1 jam) untuk yang berhak.
+  const paths = visible.map((booking) => booking.proof_path).filter((path): path is string => !!path);
+  const { data: signed } = paths.length
+    ? await supabase.storage.from("payment-proofs").createSignedUrls(paths, 60 * 60)
+    : { data: [] };
+  const urls = new Map((signed ?? []).map((item) => [item.path, item.signedUrl]));
+
+  const { data: features } = await supabase
+    .from("page_sections")
+    .select("content")
+    .eq("tenant_id", tenantId)
+    .eq("section_type", "features")
+    .maybeSingle();
+  const hasWhatsapp = !!(features?.content as { whatsappNumber?: string } | null)?.whatsappNumber?.trim();
+
+  return {
+    error: null,
+    data: visible.map((booking) => ({ ...booking, proof_url: booking.proof_path ? urls.get(booking.proof_path) ?? null : null })),
+    tenantId,
+    hasWhatsapp,
+  };
 }
 
 export async function updateBookingStatus(formData: FormData) {

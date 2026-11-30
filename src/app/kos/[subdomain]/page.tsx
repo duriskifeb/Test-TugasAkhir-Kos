@@ -1,23 +1,15 @@
 import { createClient } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { BedDouble, Check, CircleCheck, MapPin, X } from "lucide-react";
-import { BookingModal } from "./BookingModal";
+import { BedDouble, Check, MapPin, X } from "lucide-react";
+import { RoomCard, type RoomState } from "./RoomCard";
 import { EditableField } from "@/components/builder/EditableField";
 import { PreviewImage } from "@/components/builder/PreviewImage";
 import { PreviewLiveBridge } from "@/components/builder/PreviewLiveBridge";
 import { TenantHero } from "./TenantHero";
 import { looks, toTemplateStyle } from "./looks";
 import { KosMap } from "@/components/KosMap";
-import {
-  facilityGroups,
-  formatSize,
-  parseFacilities,
-  parseRules,
-  rulesToLines,
-  tenantTypeLabel,
-  type TenantType,
-} from "@/lib/kos-options";
+import { facilityGroups, parseFacilities, parseRules, rulesToLines } from "@/lib/kos-options";
 
 export const dynamic = "force-dynamic";
 
@@ -143,22 +135,18 @@ export default async function PublicTenantPage(props: {
     : null;
   const hasInfo = !!tenant.landmark || hasCoords || facilityList.length > 0 || ruleLines.length > 0;
 
-  // 4. Ambil data kamar aktif
-  const { data: rooms } = await supabase
-    .from("rooms")
-    .select("*")
-    .eq("boarding_house_id", tenant.id)
-    .eq("status", "available")
-    .is("deleted_at", null)
-    .order("price", { ascending: true });
-
-  const formatRupiah = (number: number) => {
-    return new Intl.NumberFormat("id-ID", {
-      style: "currency",
-      currency: "IDR",
-      minimumFractionDigits: 0,
-    }).format(number);
-  };
+  // 4. Semua kamar ditampilkan beserta statusnya; hanya yang tersedia bisa dipesan.
+  const [{ data: allRooms }, { data: held }] = await Promise.all([
+    supabase.from("rooms").select("*").eq("boarding_house_id", tenant.id).is("deleted_at", null).order("price", { ascending: true }),
+    // Kamar yang bukti bayarnya menunggu verifikasi. Sebelum migrasi dijalankan, daftar ini kosong.
+    supabase.rpc("held_rooms", { p_tenant_id: tenant.id }),
+  ]);
+  const heldIds = new Set(held ?? []);
+  const roomState = (room: { id: string; status: string }): RoomState =>
+    room.status === "occupied" ? "terisi" : room.status === "maintenance" ? "perbaikan" : heldIds.has(room.id) ? "dibooking" : "tersedia";
+  // Yang bisa dipesan di urutan atas, tetap diurutkan menurut harga.
+  const rooms = (allRooms ?? []).slice().sort((a, b) => Number(roomState(a) !== "tersedia") - Number(roomState(b) !== "tersedia"));
+  const availableCount = rooms.filter((room) => roomState(room) === "tersedia").length;
 
   // 5. Tentukan Urutan Render Layout Berdasarkan Database
   const sectionTypesToRender =
@@ -179,7 +167,6 @@ export default async function PublicTenantPage(props: {
   const templateStyle = toTemplateStyle(theme.templateStyle);
   const look = looks[templateStyle];
   const containerClass = look.card;
-  const buttonClass = look.button;
   const mediaClass = look.media;
 
   return (
@@ -258,6 +245,11 @@ export default async function PublicTenantPage(props: {
                 <EditableField as="h2" field="roomsTitle" enabled={isBuilderPreview} className={look.heading}>
                   {featuresSection.roomsTitle || "Pilihan Kamar"}
                 </EditableField>
+                {rooms.length > 0 && (
+                  <p className="mt-2 text-gray-600">
+                    {availableCount} dari {rooms.length} kamar tersedia.
+                  </p>
+                )}
 
                 {roomsBannerUrl && (
                   <div className={`relative mt-8 h-52 overflow-hidden md:h-64 ${mediaClass}`}>
@@ -271,55 +263,16 @@ export default async function PublicTenantPage(props: {
                   </div>
                 )}
 
-                {rooms && rooms.length > 0 ? (
+                {rooms.length > 0 ? (
                   <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                     {rooms.map((room) => (
-                      <div key={room.id} className={`flex flex-col ${containerClass}`}>
-                        <div className={look.roomHead}>
-                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold ${look.roomStatus}`}>
-                            <CircleCheck aria-hidden className="size-3.5" />
-                            Tersedia
-                          </span>
-                          <h3 className="mt-3 text-2xl font-bold">{room.name}</h3>
-                          {(room.tenant_type || (room.size_length && room.size_width)) && (
-                            <p className={`mt-1 text-sm ${look.roomMeta}`}>
-                              {[
-                                room.tenant_type && `Kamar ${tenantTypeLabel[room.tenant_type as TenantType] ?? ""}`.trim(),
-                                room.size_length && room.size_width && formatSize(room.size_length, room.size_width),
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </p>
-                          )}
-                          <p className={`mt-2 text-3xl font-extrabold tracking-tight ${look.roomPrice}`}>
-                            {formatRupiah(room.price)}
-                            <span className={`text-base font-medium ${look.roomMeta}`}>/bulan</span>
-                          </p>
-                        </div>
-
-                        <div className={`flex flex-1 flex-col px-7 pb-7 ${templateStyle === "bold" ? "pt-1" : ""}`}>
-
-                          {room.facilities && (room.facilities as any).length > 0 && (
-                            <ul className="mt-5 flex flex-wrap gap-2">
-                              {(room.facilities as string[]).map((fac: string, idx: number) => (
-                                <li key={idx} className="rounded-md bg-primary-soft px-3 py-1.5 text-sm font-medium text-primary">
-                                  {fac}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-
-                          <div className="mt-auto pt-6">
-                            <BookingModal subdomain={params.subdomain} roomId={room.id} buttonClass={buttonClass} />
-                          </div>
-                        </div>
-                      </div>
+                      <RoomCard key={room.id} room={room} state={roomState(room)} template={templateStyle} subdomain={params.subdomain} />
                     ))}
                   </div>
                 ) : (
                   <div className="mt-8 rounded-xl border border-dashed border-gray-300 bg-white p-12 text-center">
                     <BedDouble className="mx-auto mb-4 size-10 text-gray-500" />
-                    <h3 className="text-lg font-bold text-gray-900">Belum ada kamar yang tersedia</h3>
+                    <h3 className="text-lg font-bold text-gray-900">Belum ada data kamar</h3>
                     <p className="mt-1 text-gray-600">Pemilik kos belum menambahkan data kamar.</p>
                   </div>
                 )}

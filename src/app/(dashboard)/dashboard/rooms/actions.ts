@@ -40,7 +40,17 @@ function parseRoomForm(formData: FormData) {
     return Number.isFinite(value) && value > 0 && value < 100 ? value : null;
   };
 
+  // Harga per jenis sewa. Kolom hanya dikirim bila diisi atau sebelumnya terisi (dikirim null untuk mengosongkan),
+  // sehingga kamar tetap bisa disimpan walau migrasi kolom harga belum dijalankan.
+  const periodPrices: { price_daily?: number | null; price_weekly?: number | null; price_yearly?: number | null } = {};
+  for (const key of ["price_daily", "price_weekly", "price_yearly"] as const) {
+    const value = Number(formData.get(key) || 0);
+    if (value > 0) periodPrices[key] = value;
+    else if (formData.get(`had_${key}`)) periodPrices[key] = null;
+  }
+
   return {
+    periodPrices,
     name,
     price,
     status: (status || "available") as RoomStatus,
@@ -56,7 +66,7 @@ export async function createRoom(formData: FormData) {
   const supabase = await createClient();
   const parsed = parseRoomForm(formData);
   if ("error" in parsed) return { error: parsed.error };
-  const { name, price, status, facilities, roomType, tenantType, sizeLength, sizeWidth } = parsed;
+  const { name, price, status, facilities, roomType, tenantType, sizeLength, sizeWidth, periodPrices } = parsed;
 
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Unauthorized" };
@@ -68,6 +78,7 @@ export async function createRoom(formData: FormData) {
   }
 
   const { error } = await supabase.from("rooms").insert({
+    ...periodPrices,
     boarding_house_id: tenantId,
     name,
     price,
@@ -126,6 +137,7 @@ export async function updateRoom(formData: FormData) {
   const { data, error } = await supabase
     .from("rooms")
     .update({
+      ...parsed.periodPrices,
       name,
       price,
       status,

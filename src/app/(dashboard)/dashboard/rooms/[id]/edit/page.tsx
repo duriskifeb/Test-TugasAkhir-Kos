@@ -14,7 +14,7 @@ export default async function EditRoomPage(props: { params: Promise<{ id: string
 
   const { data: room } = await supabase
     .from("rooms")
-    .select("id, name, price, status, facilities, room_type, tenant_type, size_length, size_width")
+    .select("*")
     .eq("id", id)
     .is("deleted_at", null)
     .maybeSingle();
