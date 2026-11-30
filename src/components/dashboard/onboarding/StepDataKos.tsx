@@ -1,12 +1,29 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FileText, Upload, X } from "lucide-react";
 import { Counter, Field } from "./fields";
-import { LocationPicker, type PickedLocation } from "@/components/LocationPicker";
+import type { PickedLocation } from "@/components/LocationPicker";
 import { slugify } from "@/lib/kos-options";
 import type { StepProps, WizardForm } from "./types";
+
+// Leaflet butuh window/DOM, jadi peta hanya dimuat di client (bukan saat SSR).
+const LocationPicker = dynamic(
+  () => import("@/components/LocationPicker").then((module) => module.LocationPicker),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="flex h-[28rem] items-center justify-center rounded-xl border border-gray-200 bg-gray-100 text-sm text-gray-600"
+        aria-hidden
+      >
+        Memuat peta...
+      </div>
+    ),
+  },
+);
 
 const sourceLabels: Record<string, string> = {
   gps: "GPS perangkat",
