@@ -2,10 +2,36 @@ const PHOTON = "https://photon.komoot.io";
 const NOMINATIM = "https://nominatim.openstreetmap.org";
 const OVERPASS = "https://overpass-api.de/api/interpreter";
 const OSRM = "https://router.project-osrm.org";
-const INDONESIA_BBOX = "95,-11.2,141.1,6.2";
+
+/** Batas wilayah Indonesia yang dipakai pencarian dan validasi titik. */
+export const INDONESIA_LAT_MIN = -11.2;
+export const INDONESIA_LAT_MAX = 6.2;
+export const INDONESIA_LNG_MIN = 95;
+export const INDONESIA_LNG_MAX = 141.1;
+export const INDONESIA_BOUNDS = {
+  latMin: INDONESIA_LAT_MIN,
+  latMax: INDONESIA_LAT_MAX,
+  lngMin: INDONESIA_LNG_MIN,
+  lngMax: INDONESIA_LNG_MAX,
+} as const;
+const INDONESIA_BBOX = `${INDONESIA_LNG_MIN},${INDONESIA_LAT_MIN},${INDONESIA_LNG_MAX},${INDONESIA_LAT_MAX}`;
+
+export function isInIndonesia(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= INDONESIA_LAT_MIN &&
+    lat <= INDONESIA_LAT_MAX &&
+    lng >= INDONESIA_LNG_MIN &&
+    lng <= INDONESIA_LNG_MAX
+  );
+}
+
 // Snap hanya bila bangunan benar-benar dekat. Kalau GPS meleset lebih jauh
 // dari ini, titik asli tetap dipakai agar tidak salah menempel ke bangunan lain.
 const MAX_SNAP_DISTANCE_METERS = 25;
+
+const AREA_TYPES = ["district", "locality", "city", "county", "state"];
 
 export type Place = {
   lat: number;
@@ -15,6 +41,8 @@ export type Place = {
   street: string;
   region: string;
   hasRtRw: boolean;
+  /** Kecamatan/kota/jalan adalah area, bukan titik bangunan yang presisi. */
+  isArea: boolean;
 };
 
 export type RoadSnap = { lat: number; lng: number; distanceMeters: number };
@@ -93,9 +121,13 @@ export function toPlace(feature: PhotonFeature): Place | null {
   const cityParts = (properties.city ?? "").split(",").map((part) => part.trim());
   if (cityParts.length > 2 && properties.state) cityParts.pop();
 
-  const isArea = ["district", "locality", "city", "county", "state"].includes(properties.type ?? "");
+  const type = properties.type ?? "";
+  // Jalan ikut ditandai area (garisnya panjang), tetapi nama jalan tidak
+  // dimasukkan ke daftar wilayah pada ringkasan alamat.
+  const isArea = AREA_TYPES.includes(type) || type === "street";
+  const isBroadArea = AREA_TYPES.includes(type);
   const areaParts = unique([
-    isArea ? properties.name : undefined,
+    isBroadArea ? properties.name : undefined,
     properties.locality,
     properties.district,
     ...cityParts,
@@ -125,6 +157,7 @@ export function toPlace(feature: PhotonFeature): Place | null {
     street,
     region: unique([...areaParts, properties.postcode]).join(", "),
     hasRtRw: units.length > 0,
+    isArea,
   };
 }
 
@@ -240,6 +273,8 @@ export async function reversePlace(lat: number, lng: number, signal?: AbortSigna
     street,
     region: regionValues.join(", "),
     hasRtRw: units.length > 0,
+    // Reverse geocode dilakukan tepat pada koordinat pin, jadi bukan area.
+    isArea: false,
   };
 }
 
