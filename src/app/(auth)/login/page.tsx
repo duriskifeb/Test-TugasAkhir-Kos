@@ -109,15 +109,20 @@ export default function LoginPage() {
         return;
       }
 
-      const finalRole = profile?.role || signInData.user.user_metadata?.role;
+      const storedRole = profile?.role || signInData.user.user_metadata?.role;
+      // Akun register/Google tanpa peran yang dikenal dibawa sebagai pemilik kos.
+      const finalRole =
+        storedRole === "admin" ||
+        storedRole === "owner" ||
+        storedRole === "staff" ||
+        storedRole === "renter"
+          ? storedRole
+          : "owner";
+
       if (finalRole === "admin") {
         redirectUrl = "/admin/dashboard";
       } else if (finalRole === "renter") {
         redirectUrl = "/renter/dashboard";
-      } else if (finalRole !== "owner" && finalRole !== "staff") {
-        console.error("Role akun tidak dikenali setelah login:", finalRole);
-        setError("Login berhasil, tetapi peran akun belum terdaftar dengan benar. Hubungi administrator.");
-        return;
       }
 
       setAuthenticated(true);

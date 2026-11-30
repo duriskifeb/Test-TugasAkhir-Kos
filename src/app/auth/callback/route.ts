@@ -44,17 +44,23 @@ export async function GET(request: NextRequest) {
       .maybeSingle();
 
     const metadataRole = user.user_metadata?.role;
-    const role = profile?.role ?? (typeof metadataRole === "string" ? metadataRole : null);
+    const storedRole = profile?.role ?? metadataRole;
+    // Akun Google/register yang perannya belum dikenal otomatis menjadi pemilik kos.
+    // Peran admin, staf, dan penyewa yang sudah tersimpan tetap dihormati.
+    const role =
+      storedRole === "admin" ||
+      storedRole === "owner" ||
+      storedRole === "staff" ||
+      storedRole === "renter"
+        ? storedRole
+        : "owner";
 
-    let target = "/dashboard";
-    if (role === "admin") {
-      target = "/admin/dashboard";
-    } else if (role === "renter") {
-      target = "/renter/dashboard";
-    } else if (role !== "owner" && role !== "staff") {
-      console.error("Role akun Google tidak dikenali:", role);
-      return NextResponse.redirect(new URL("/login?oauth_error=role", request.url));
-    }
+    const target =
+      role === "admin"
+        ? "/admin/dashboard"
+        : role === "renter"
+          ? "/renter/dashboard"
+          : "/dashboard";
 
     return NextResponse.redirect(new URL(target, request.url));
   }
