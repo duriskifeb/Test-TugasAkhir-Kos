@@ -4,25 +4,79 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FileText, Upload, X } from "lucide-react";
 import { Counter, Field } from "./fields";
-import { KosMap, type PickedPlace } from "./KosMap";
+import { LocationPicker, type PickedLocation } from "@/components/LocationPicker";
 import { slugify } from "@/lib/kos-options";
-import type { StepProps } from "./types";
+import type { StepProps, WizardForm } from "./types";
+
+const sourceLabels: Record<string, string> = {
+  gps: "GPS perangkat",
+  search: "Pencarian",
+  manual_pin: "Pin manual",
+  maps_link: "Link Maps",
+  phone_gps: "GPS HP",
+};
 
 export function StepDataKos({ form, set, errors, revisionFields = [] }: StepProps) {
   const [isSkuExampleOpen, setIsSkuExampleOpen] = useState(false);
+  const [addressTouched, setAddressTouched] = useState(false);
+  const [mapAddress, setMapAddress] = useState<{ street: string; region: string } | null>(null);
   const exampleButtonRef = useRef<HTMLButtonElement>(null);
+  const touchedRef = useRef(addressTouched);
+  const streetRef = useRef(form.street);
+  const regionRef = useRef(form.region);
+  // LocationPicker memanggil onPick dua kali per pemasangan pin (sebelum dan
+  // sesudah reverse geocode). Ref ini mencegah konfirmasi direset ulang hanya
+  // karena alamat dari peta baru saja selesai dimuat.
+  const lastPickRef = useRef<string | null>(null);
   const isRevision = revisionFields.length > 0;
   const needsKosRevision = revisionFields.includes("data_kos");
   const needsSkuRevision = revisionFields.includes("dokumen_sku");
-  const onPick = (p: PickedPlace) =>
-    set({
+
+  useEffect(() => {
+    touchedRef.current = addressTouched;
+  }, [addressTouched]);
+
+  useEffect(() => {
+    streetRef.current = form.street;
+    regionRef.current = form.region;
+  }, [form.street, form.region]);
+
+  const mapStreet = mapAddress?.street.trim() ?? "";
+  const mapRegion = mapAddress?.region.trim() ?? "";
+  const addressDiffers =
+    Boolean(mapStreet || mapRegion) &&
+    (mapStreet !== form.street.trim() || mapRegion !== form.region.trim());
+
+  const onPick = (p: PickedLocation) => {
+    const pickedStreet = p.street.trim();
+    const pickedRegion = p.region.trim();
+    const signature = `${p.lat}|${p.lng}|${p.source}|${p.accuracy}`;
+    const pointChanged = signature !== lastPickRef.current;
+    lastPickRef.current = signature;
+
+    if (pickedStreet || pickedRegion) setMapAddress({ street: pickedStreet, region: pickedRegion });
+
+    const patch: Partial<WizardForm> = {
       latitude: p.lat,
       longitude: p.lng,
-      // Saat GPS kasar, KosMap sengaja mengirim alamat kosong agar alamat
-      // yang sudah diisi tidak ikut tertimpa sebelum pin digeser.
-      street: p.street || form.street,
-      region: p.region || form.region,
-    });
+      locationSource: p.source,
+      locationAccuracy: p.accuracy,
+    };
+    if (pointChanged) patch.locationConfirmed = false;
+    if (!touchedRef.current) {
+      if (pickedStreet) patch.street = pickedStreet;
+      if (pickedRegion) patch.region = pickedRegion;
+    }
+    set(patch);
+  };
+
+  const useMapAddress = () => {
+    const patch: Partial<WizardForm> = {};
+    if (mapStreet) patch.street = mapStreet;
+    if (mapRegion) patch.region = mapRegion;
+    setAddressTouched(true);
+    set(patch);
+  };
 
   useEffect(() => {
     if (!isSkuExampleOpen) return;
@@ -260,17 +314,59 @@ export function StepDataKos({ form, set, errors, revisionFields = [] }: StepProp
       {(!isRevision || needsKosRevision) && (
         <div className={needsKosRevision ? "space-y-3 rounded-xl border-2 border-orange-300 bg-orange-50/30 p-4" : "space-y-3"}>
           <h3 className="text-sm font-medium text-gray-800">Alamat Kos</h3>
-          <KosMap latitude={form.latitude} longitude={form.longitude} onPick={onPick} />
+          <LocationPicker
+            latitude={form.latitude}
+            longitude={form.longitude}
+            accuracy={form.locationAccuracy}
+            onPick={onPick}
+          />
+          {errors.location && (
+            <p id="ob-location-error" role="alert" className="text-xs leading-relaxed text-red-700">
+              {errors.location}
+            </p>
+          )}
           <p className="text-xs text-gray-600">
-            Untuk titik paling tepat, klik langsung lokasi bangunan kos pada peta. Tombol Lokasi saya mencari sinyal GPS terbaik hingga 12 detik; hasilnya bergantung pada perangkat dan kondisi area. Periksa alamat dan lengkapi RT/RW sesuai alamat resmi.
+            Klik atau geser pin tepat ke bangunan kos. Hasil pencarian area (jalan, kecamatan, atau kota) hanya
+            menggeser peta, bukan memasang pin. GPS dengan akurasi lebih dari 50 m juga tidak dipasang otomatis.
+            Periksa alamat dan lengkapi RT/RW sesuai alamat resmi.
           </p>
+          <p className="text-xs text-gray-600">
+            {form.latitude != null && form.longitude != null
+              ? `Titik: ${form.latitude.toFixed(6)}, ${form.longitude.toFixed(6)}`
+              : "Titik belum dipasang"}
+            {form.locationSource ? ` · Sumber: ${sourceLabels[form.locationSource] ?? form.locationSource}` : ""}
+            {form.locationAccuracy != null
+              ? ` · Akurasi ±${Math.round(form.locationAccuracy)} m`
+              : " · Akurasi tidak tersedia"}
+          </p>
+          <div>
+            <label className="inline-flex cursor-pointer items-start gap-2 text-sm font-medium text-gray-800">
+              <input
+                type="checkbox"
+                checked={form.locationConfirmed}
+                onChange={(event) => set({ locationConfirmed: event.target.checked })}
+                aria-invalid={!!errors.locationConfirmed}
+                aria-describedby={errors.locationConfirmed ? "ob-location-confirmed-error" : undefined}
+                className="mt-0.5 size-4 shrink-0 rounded border-gray-300 text-primary accent-primary"
+              />
+              <span>Saya sudah memastikan pin tepat di bangunan kos</span>
+            </label>
+            {errors.locationConfirmed && (
+              <p id="ob-location-confirmed-error" role="alert" className="mt-1.5 text-xs leading-relaxed text-red-700">
+                {errors.locationConfirmed}
+              </p>
+            )}
+          </div>
 
           <Field id="ob-street" label="Nama jalan, nomor, RT/RW" error={errors.street}>
             <input
               id="ob-street"
               type="text"
               value={form.street}
-              onChange={(e) => set({ street: e.target.value })}
+              onChange={(e) => {
+                setAddressTouched(true);
+                set({ street: e.target.value });
+              }}
               aria-invalid={!!errors.street}
               aria-describedby={errors.street ? "ob-street-error" : undefined}
               placeholder="Contoh: Jl. Raya Bulusari No. 29, RT 03/RW 07"
@@ -284,13 +380,26 @@ export function StepDataKos({ form, set, errors, revisionFields = [] }: StepProp
               id="ob-region"
               type="text"
               value={form.region}
-              onChange={(e) => set({ region: e.target.value })}
+              onChange={(e) => {
+                setAddressTouched(true);
+                set({ region: e.target.value });
+              }}
               aria-invalid={!!errors.region}
               aria-describedby={errors.region ? "ob-region-error" : undefined}
               placeholder="Contoh: Karangrejo, Gempol, Kabupaten Pasuruan, Jawa Timur 67155"
               className="field"
             />
           </Field>
+
+          {addressTouched && addressDiffers && (
+            <button
+              type="button"
+              onClick={useMapAddress}
+              className="rounded-lg border border-primary px-3 py-2 text-sm font-semibold text-primary hover:bg-primary-soft"
+            >
+              Pakai alamat dari peta
+            </button>
+          )}
 
           <Field id="ob-landmark" label="Patokan Alamat" optional hint="Bantu calon penyewa menemukan kos, misalnya dekat kampus atau di sebelah minimarket." error={errors.landmark}>
             <textarea
