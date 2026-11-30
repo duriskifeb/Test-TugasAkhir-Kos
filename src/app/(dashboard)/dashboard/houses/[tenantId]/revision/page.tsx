@@ -25,7 +25,7 @@ export default async function TenantRevisionPage({ params }: { params: Promise<{
 
   const { data: tenant, error: tenantError } = await supabase
     .from("tenants")
-    .select("id, owner_id, name, subdomain, address, sku_document_path, landmark, latitude, longitude, description, facilities, rules, status, revision_note, revision_fields")
+    .select("id, owner_id, name, subdomain, address, sku_document_path, landmark, latitude, longitude, location_source, location_accuracy, description, facilities, rules, status, revision_note, revision_fields")
     .eq("id", tenantId)
     .eq("owner_id", user.id)
     .maybeSingle();
@@ -77,6 +77,10 @@ export default async function TenantRevisionPage({ params }: { params: Promise<{
     landmark: tenant.landmark ?? "",
     latitude: tenant.latitude,
     longitude: tenant.longitude,
+    locationSource: tenant.location_source,
+    locationAccuracy: tenant.location_accuracy,
+    // Konfirmasi lama tidak berlaku: pemilik harus memeriksa ulang pin setelah revisi.
+    locationConfirmed: false,
     roomType: firstRoom?.room_type ?? "",
     tenantType: (firstRoom?.tenant_type as TenantType | null) ?? null,
     sizeLength: Number(firstRoom?.size_length ?? 3),

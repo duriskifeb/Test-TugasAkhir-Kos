@@ -25,6 +25,10 @@ export type WizardForm = {
   landmark: string;
   latitude: number | null;
   longitude: number | null;
+  locationSource: string | null;
+  locationAccuracy: number | null;
+  /** Pemilik wajib memastikan sendiri bahwa pin berada di bangunan kos. */
+  locationConfirmed: boolean;
   roomType: string;
   tenantType: TenantType | null;
   sizeLength: number;
@@ -52,6 +56,9 @@ export const initialForm: WizardForm = {
   landmark: "",
   latitude: null,
   longitude: null,
+  locationSource: null,
+  locationAccuracy: null,
+  locationConfirmed: false,
   roomType: "",
   tenantType: null,
   sizeLength: 3,
@@ -76,6 +83,8 @@ export function buildPayload(form: WizardForm, photoUrls: string[], skuDocumentP
     landmark: form.landmark.trim(),
     latitude: form.latitude,
     longitude: form.longitude,
+    location_source: form.locationSource,
+    location_accuracy: form.locationAccuracy,
     description: form.description.trim(),
     facilities: parseFacilities(form.facilities),
     rules: form.rules,
@@ -120,6 +129,12 @@ export function validateStep(form: WizardForm, step: number): Errors {
     }
     if (!form.street.trim()) errors.street = "Alamat jalan wajib diisi.";
     if (!form.region.trim()) errors.region = "Kelurahan, kecamatan, dan kota wajib diisi.";
+    if (form.latitude === null || form.longitude === null) {
+      errors.location = "Titik lokasi kos wajib ditandai di peta.";
+    }
+    if (!form.locationConfirmed) {
+      errors.locationConfirmed = "Centang konfirmasi bahwa pin sudah tepat di bangunan kos.";
+    }
     if (form.landmark.length > 500) errors.landmark = "Patokan alamat maksimal 500 karakter.";
   }
 

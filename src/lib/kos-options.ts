@@ -254,6 +254,8 @@ export type KosPayload = {
   landmark: string;
   latitude: number | null;
   longitude: number | null;
+  location_source: string | null;
+  location_accuracy: number | null;
   description: string;
   facilities: Facilities;
   rules: Rules;
