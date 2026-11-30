@@ -42,6 +42,10 @@ export function getAuthErrorMessage(error: unknown, context: AuthErrorContext): 
     return "Login Google belum berhasil. Silakan coba lagi atau masuk memakai email dan kata sandi.";
   }
 
+  if (/invalid login credentials|invalid credentials/i.test(detail)) {
+    return "Email atau kata sandi salah. Periksa kembali lalu coba lagi.";
+  }
+
   switch (code) {
     case "invalid_credentials":
       return "Email atau kata sandi salah. Periksa kembali lalu coba lagi.";

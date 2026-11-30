@@ -85,11 +85,30 @@ export default function ResetPasswordPage() {
 
     setLoading(true);
     try {
-      const { error: updateError } = await supabase.auth.updateUser({ password });
+      const { data: updateData, error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) throw updateError;
 
+      const accountEmail = updateData.user?.email;
       const { error: signOutError } = await supabase.auth.signOut();
       if (signOutError) throw signOutError;
+
+      // Pastikan kata sandi benar-benar bisa dipakai untuk masuk sebelum
+      // mengarahkan ke /login. Ini juga mengungkap akun email mana yang diubah.
+      if (accountEmail) {
+        const { error: checkError } = await supabase.auth.signInWithPassword({
+          email: accountEmail.toLowerCase(),
+          password,
+        });
+        if (checkError) {
+          setError(
+            `Kata sandi tersimpan untuk ${accountEmail}, tetapi masuk gagal: ${checkError.message}. ` +
+              "Pastikan email yang dipakai saat masuk sama dan email sudah diverifikasi.",
+          );
+          return;
+        }
+        await supabase.auth.signOut();
+      }
+
       setMessage("Kata sandi berhasil diubah. Mengalihkan ke halaman masuk...");
       setTimeout(() => router.push("/login"), 1500);
     } catch (err: unknown) {
