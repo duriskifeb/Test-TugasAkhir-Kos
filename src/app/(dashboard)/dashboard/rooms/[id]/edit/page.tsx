@@ -21,6 +21,16 @@ export default async function EditRoomPage(props: { params: Promise<{ id: string
 
   if (!room) notFound();
 
+  const { count: sameTypeCount } = room.room_type
+    ? await supabase
+        .from("rooms")
+        .select("id", { count: "exact", head: true })
+        .eq("boarding_house_id", room.boarding_house_id)
+        .eq("room_type", room.room_type)
+        .neq("id", room.id)
+        .is("deleted_at", null)
+    : { count: 0 };
+
   return (
     <div className="p-6 sm:p-8 max-w-3xl mx-auto space-y-6">
       <div className="flex items-center gap-4">
@@ -40,7 +50,7 @@ export default async function EditRoomPage(props: { params: Promise<{ id: string
         </div>
       </div>
 
-      <RoomForm action={updateRoom} submitLabel="Simpan Perubahan" room={room} />
+      <RoomForm action={updateRoom} submitLabel="Simpan Perubahan" room={room} sameTypeCount={sameTypeCount ?? 0} />
     </div>
   );
 }

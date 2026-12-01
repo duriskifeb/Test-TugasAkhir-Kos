@@ -23,7 +23,7 @@ export function ComplaintForm({ rooms }: { rooms: { id: string; label: string }[
   }
 
   return (
-    <form onSubmit={handleSubmit} className="card space-y-4 p-5">
+    <form onSubmit={handleSubmit} className="space-y-4">
       {rooms.length > 1 ? (
         <div>
           <label htmlFor="renter_id" className="mb-1.5 block text-sm font-medium text-gray-800">Kamar</label>

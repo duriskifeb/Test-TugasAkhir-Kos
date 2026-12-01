@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { StaffForm } from "./StaffForm";
+import { StaffRowForm } from "./StaffRowForm";
 import { Trash2, Clock, CheckCircle2, Shield } from "lucide-react";
 import { removeStaff } from "./actions";
 
@@ -62,7 +63,8 @@ export default async function StaffPage() {
         {staffs && staffs.length > 0 ? (
           <div className="divide-y divide-gray-100">
             {staffs.map((staff) => (
-              <div key={staff.id} className="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-gray-50 transition-colors">
+              <div key={staff.id} className="p-6 hover:bg-gray-50 transition-colors">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
                   <h4 className="font-bold text-gray-900 text-lg">{staff.name}</h4>
                   <p className="text-sm text-gray-500">{staff.email}</p>
@@ -93,6 +95,8 @@ export default async function StaffPage() {
                     <span className="text-sm font-semibold hidden sm:inline">Cabut Akses</span>
                   </button>
                 </form>
+                </div>
+                <StaffRowForm staff={staff} tenants={allTenants} />
               </div>
             ))}
           </div>

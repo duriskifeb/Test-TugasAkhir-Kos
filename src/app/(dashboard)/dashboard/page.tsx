@@ -1,7 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
-import { getActiveStaffTenantId } from "@/lib/staff";
+import { getAssignedStaffTenantId } from "@/lib/staff";
 import { redirect } from "next/navigation";
 import { DashboardClient } from "./DashboardClient";
+import type { DashboardRoom } from "./DashboardRoomMap";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -18,8 +19,8 @@ export default async function DashboardPage() {
     .eq("id", user.id)
     .single();
 
-  // Akun pemilik tetap pemilik walau emailnya masih tercatat sebagai pengelola di kos lain (sama dengan layout).
-  const staffTenantId = profile?.role === "owner" ? null : await getActiveStaffTenantId(supabase, user.email);
+  // Sama dengan layout: pemilik yang punya kos tetap pemilik walau emailnya masih tercatat sebagai pengelola.
+  const staffTenantId = await getAssignedStaffTenantId(supabase, user, profile?.role);
   const role = profile?.role === "staff" || staffTenantId ? "staff" : profile?.role || "owner";
   let boardingHouse: { id: string; status: string; name?: string } | null = null;
   let tenantId = null;
@@ -77,11 +78,13 @@ export default async function DashboardPage() {
     newTenants: 0
   };
 
+  let mapRooms: DashboardRoom[] = [];
+
   if (tenantId) {
     // 1. Rooms data (total and available)
     const { data: rooms } = await supabase
       .from("rooms")
-      .select("status")
+      .select("*")
       .eq("boarding_house_id", tenantId)
       .is("deleted_at", null);
     
@@ -118,6 +121,40 @@ export default async function DashboardPage() {
       .eq("status", "active");
     metrics.newTenants = newTenantsCount || 0;
 
+    // 5. Isi denah: penghuni, tagihan terdekat, dan booking yang menunggu persetujuan.
+    const [{ data: renters }, { data: bills }, { data: waiting }] = await Promise.all([
+      supabase.from("renters").select("*").eq("tenant_id", tenantId).eq("status", "active"),
+      supabase.from("payments").select("renter_id, amount, due_date").eq("tenant_id", tenantId).neq("status", "paid").order("due_date", { ascending: true }),
+      supabase.from("bookings").select("room_id, renter_name, proof_path").eq("boarding_house_id", tenantId).eq("status", "pending"),
+    ]);
+    mapRooms = (rooms ?? []).map((room) => {
+      const booker = waiting?.find((b) => b.room_id === room.id && b.proof_path)?.renter_name ?? null;
+      return {
+        id: room.id,
+        name: room.name,
+        floor: room.floor,
+        map_row: room.map_row,
+        map_col: room.map_col,
+        status: room.status === "occupied" ? "occupied" : room.status === "maintenance" ? "repair" : booker ? "pending" : "available",
+        type: room.room_type ?? "",
+        price: Number(room.price),
+        facilities: Array.isArray(room.facilities) ? (room.facilities as string[]) : [],
+        booker,
+        renters: (renters ?? [])
+          .filter((renter) => renter.room_id === room.id)
+          .map((renter) => {
+            const bill = bills?.find((b) => b.renter_id === renter.id);
+            return {
+              name: renter.full_name,
+              phone: renter.phone_number,
+              since: renter.check_in_date,
+              until: renter.check_out_date ?? null,
+              bill: bill ? { amount: Number(bill.amount), due: bill.due_date } : null,
+            };
+          }),
+      };
+    });
+
     // 4. Pending Bookings
     const { count: pendingCount } = await supabase
       .from("bookings")
@@ -133,6 +170,7 @@ export default async function DashboardPage() {
       userName={userName} 
       role={role}
       metrics={metrics}
+      rooms={mapRooms}
     />
   );
 }

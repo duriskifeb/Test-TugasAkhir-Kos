@@ -34,3 +34,19 @@ export async function hasStaffAccess(
   if (profileRole === "staff") return true;
   return (await getActiveStaffTenantId(supabase, email)) !== null;
 }
+
+/**
+ * Kos tugas akun ini sebagai pengelola. Pemilik yang sudah punya kos tetap pemilik; akun pemilik
+ * tanpa kos (mendaftar sendiri sebelum diundang) mengikuti undangan aktifnya.
+ */
+export async function getAssignedStaffTenantId(
+  supabase: SupabaseClient,
+  user: { id: string; email?: string | null },
+  profileRole?: string | null,
+): Promise<string | null> {
+  if (profileRole === "owner") {
+    const { data: owned } = await supabase.from("tenants").select("id").eq("owner_id", user.id).limit(1);
+    if (owned?.length) return null;
+  }
+  return getActiveStaffTenantId(supabase, user.email);
+}

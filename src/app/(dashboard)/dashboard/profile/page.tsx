@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Building2, CalendarDays, Mail, Phone, ShieldCheck, UserRound } from "lucide-react";
+import { Building2, CalendarDays, Mail, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { getActiveStaffTenantId } from "@/lib/staff";
+import { getAssignedStaffTenantId } from "@/lib/staff";
+import { ProfileForm } from "./ProfileForm";
 import { ResetPasswordCard } from "./ResetPasswordCard";
 
 export const dynamic = "force-dynamic";
@@ -49,17 +50,14 @@ export default async function ProfilePage() {
     redirect("/login");
   }
 
-  const [{ data: profileRow }, staffTenantId] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id, full_name, email, phone, role, created_at, updated_at")
-      .eq("id", user.id)
-      .maybeSingle(),
-    getActiveStaffTenantId(supabase, user.email),
-  ]);
-
-  // Sama seperti layout: akun pemilik tetap pemilik; untuk akun lain, undangan aktif menentukan peran pengelola.
-  const isStaff = profileRow?.role !== "owner" && (profileRow?.role === "staff" || staffTenantId !== null);
+  const { data: profileRow } = await supabase
+    .from("profiles")
+    .select("id, full_name, email, phone, role, created_at, updated_at")
+    .eq("id", user.id)
+    .maybeSingle();
+  // Sama seperti layout: pemilik yang punya kos tetap pemilik; selain itu undangan aktif menentukan.
+  const staffTenantId = await getAssignedStaffTenantId(supabase, user, profileRow?.role);
+  const isStaff = profileRow?.role === "staff" || staffTenantId !== null;
   const isOwner = !isStaff && profileRow?.role === "owner";
   if (!isStaff && !isOwner) {
     redirect("/dashboard");
@@ -84,8 +82,26 @@ export default async function ProfilePage() {
     tenants = data ?? [];
   }
 
+  // Untuk pengelola, nama dan nomor yang berlaku adalah yang tampil di Kelola Akun Staf pemilik.
+  const { data: staffRow } = staffTenantId
+    ? await supabase
+        .from("tenant_staffs")
+        .select("name, phone")
+        .eq("email", user.email ?? "")
+        .eq("tenant_id", staffTenantId)
+        .eq("status", "active")
+        .limit(1)
+        .maybeSingle()
+    : { data: null };
+
   const metadataName = user.user_metadata?.full_name;
-  const displayName = profileRow?.full_name || (typeof metadataName === "string" ? metadataName : "") || "-";
+  const fullName = staffRow?.name || profileRow?.full_name || (typeof metadataName === "string" ? metadataName : "");
+  const displayName = fullName || "-";
+  const phoneHint = !isStaff
+    ? "Dipakai untuk WhatsApp booking kalau kos belum punya nomor pengelola atau nomor kos, jadi bisa terlihat oleh orang yang booking."
+    : staffRow?.phone
+      ? "Nomor ini juga tampil di Kelola Akun Staf dan dipakai untuk WhatsApp penyewa."
+      : "Belum dipakai untuk WhatsApp penyewa. Isi lalu simpan.";
   const email = profileRow?.email || user.email || "";
   const roleLabel = isStaff ? "Pengelola Kos" : "Pemilik Kos";
 
@@ -95,7 +111,7 @@ export default async function ProfilePage() {
         <div>
           <p className="text-sm font-semibold text-primary">Akun Saya</p>
           <h1 className="mt-1 font-display text-2xl font-bold text-gray-900 sm:text-3xl">Profil {roleLabel}</h1>
-          <p className="mt-1 text-sm text-gray-600">Data diri dan informasi kos yang terhubung dengan akun Anda.</p>
+          <p className="mt-1 text-sm text-gray-600">Ubah data diri dan lihat kos yang terhubung dengan akun Anda.</p>
         </div>
         <Link href="/dashboard" className="btn btn-secondary">
           Kembali ke Dashboard
@@ -117,26 +133,15 @@ export default async function ProfilePage() {
             </div>
           </div>
 
+          <ProfileForm name={fullName} phone={staffRow?.phone ?? profileRow?.phone ?? ""} phoneHint={phoneHint} />
+
           <dl className="mt-6 space-y-4 border-t border-gray-100 pt-5 text-sm">
-            <div className="flex items-start gap-3">
-              <UserRound className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-              <div className="min-w-0">
-                <dt className="text-xs font-semibold text-gray-500">Nama Lengkap</dt>
-                <dd className="mt-0.5 font-medium text-gray-900">{displayName}</dd>
-              </div>
-            </div>
             <div className="flex items-start gap-3">
               <Mail className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
               <div className="min-w-0 break-all">
                 <dt className="text-xs font-semibold text-gray-500">Email</dt>
                 <dd className="mt-0.5 font-medium text-gray-900">{email || "-"}</dd>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <Phone className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-              <div className="min-w-0">
-                <dt className="text-xs font-semibold text-gray-500">Nomor Telepon</dt>
-                <dd className="mt-0.5 font-medium text-gray-900">{profileRow?.phone || "-"}</dd>
+                <dd className="mt-0.5 text-xs text-gray-600">Email tidak bisa diubah.</dd>
               </div>
             </div>
             <div className="flex items-start gap-3">

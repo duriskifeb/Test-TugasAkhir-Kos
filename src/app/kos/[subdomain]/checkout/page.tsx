@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { isExpired } from "@/lib/rent";
+import { canRent, isExpired } from "@/lib/rent";
 import { CheckoutForm } from "./CheckoutForm";
 import { Notice } from "./Notice";
+import { ClosedKos } from "../ClosedKos";
 
 export const dynamic = "force-dynamic";
 
-const roleName: Record<string, string> = { owner: "pemilik kos", staff: "pengelola kos", admin: "admin" };
+// Akun pemilik hanya tertolak bila sedang bertugas sebagai pengelola.
+const roleName: Record<string, string> = { owner: "pengelola kos", staff: "pengelola kos", admin: "admin" };
 
 export default async function CheckoutPage(props: {
   params: Promise<{ subdomain: string }>;
@@ -19,6 +21,9 @@ export default async function CheckoutPage(props: {
 
   const { data: tenant } = await supabase.from("tenants").select("id, name, status").eq("subdomain", subdomain).maybeSingle();
   if (!tenant || tenant.status !== "VERIFIED") notFound();
+  // Sebelum migrasi 20261212000000 fungsinya belum ada, jadi tidak ada kos yang ditutup.
+  const { data: closed } = await supabase.rpc("closed_kos");
+  if (closed?.includes(tenant.id)) return <ClosedKos name={tenant.name} />;
 
   const back = (
     <Link href={`/kos/${subdomain}#kamar`} className="btn btn-primary btn-lg w-full">
@@ -40,7 +45,7 @@ export default async function CheckoutPage(props: {
 
   if (user) {
     const { data: profile } = await supabase.from("profiles").select("role, full_name, phone").eq("id", user.id).single();
-    if (profile?.role !== "renter") {
+    if (!(await canRent(supabase, profile?.role))) {
       return (
         <Notice title="Akun ini tidak bisa dipakai menyewa">
           <p>
@@ -51,7 +56,20 @@ export default async function CheckoutPage(props: {
         </Notice>
       );
     }
-    account = { name: profile.full_name ?? "", phone: profile.phone ?? "", email: user.email ?? "" };
+    // Pemilik kos hanya menyewa di kosnya sendiri (dijaga juga oleh database, migrasi 20261211000000).
+    const { data: owned } = await supabase.from("tenants").select("id").eq("owner_id", user.id);
+    if (owned?.length && !owned.some((kos) => kos.id === tenant.id)) {
+      return (
+        <Notice title="Akun ini tidak bisa menyewa di sini">
+          <p>
+            Anda sedang masuk sebagai pemilik kos lain. Akun pemilik hanya bisa booking di kos miliknya sendiri. Untuk menyewa di{" "}
+            {tenant.name}, keluar dulu lalu pesan dengan email lain.
+          </p>
+          {back}
+        </Notice>
+      );
+    }
+    account = { name: profile?.full_name ?? "", phone: profile?.phone ?? "", email: user.email ?? "" };
 
     // Booking yang masih berjalan di kos ini: belum dibayar bisa dilanjutkan, sudah dibayar bisa dilihat statusnya.
     const { data: latest } = await supabase
@@ -87,6 +105,17 @@ export default async function CheckoutPage(props: {
             </Link>
           </p>
         )}
+        {back}
+      </Notice>
+    );
+  }
+
+  // Penyewa harus bisa menghubungi pengelola. Galat berarti migrasinya belum dijalankan, jadi tidak diblokir.
+  const { data: hasContact, error: contactError } = await supabase.rpc("kos_has_contact", { p_tenant_id: tenant.id });
+  if (!contactError && !hasContact) {
+    return (
+      <Notice title="Kos ini belum bisa menerima booking">
+        <p>{tenant.name} belum mengisi nomor WhatsApp untuk konfirmasi pembayaran. Coba lagi nanti.</p>
         {back}
       </Notice>
     );

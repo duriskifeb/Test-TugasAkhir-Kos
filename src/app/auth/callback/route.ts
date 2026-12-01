@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
       console.error("Gagal menyelesaikan login Google:", error.message);
+      if (/banned/i.test(error.message)) return NextResponse.redirect(new URL("/login?diblokir=1", request.url));
       const reason = /already|linked|exists/i.test(error.message) ? "already" : "session";
       return NextResponse.redirect(new URL(`/login?oauth_error=${reason}`, request.url));
     }

@@ -410,6 +410,10 @@ export type Database = {
       }
       rooms: {
         Row: {
+          floor: number | null
+          map_slot: number | null
+          map_row: number | null
+          map_col: number | null
           price_daily: number | null
           price_weekly: number | null
           price_yearly: number | null
@@ -427,6 +431,10 @@ export type Database = {
           status: Database["public"]["Enums"]["room_status"]
         }
         Insert: {
+          floor?: number | null
+          map_slot?: number | null
+          map_row?: number | null
+          map_col?: number | null
           price_daily?: number | null
           price_weekly?: number | null
           price_yearly?: number | null
@@ -444,6 +452,10 @@ export type Database = {
           status?: Database["public"]["Enums"]["room_status"]
         }
         Update: {
+          floor?: number | null
+          map_slot?: number | null
+          map_row?: number | null
+          map_col?: number | null
           price_daily?: number | null
           price_weekly?: number | null
           price_yearly?: number | null
@@ -476,6 +488,7 @@ export type Database = {
           email: string
           id: string
           name: string
+          phone: string | null
           status: string
           tenant_id: string
         }
@@ -484,6 +497,7 @@ export type Database = {
           email: string
           id?: string
           name?: string
+          phone?: string | null
           status?: string
           tenant_id?: string
           profile_id?: string
@@ -493,6 +507,7 @@ export type Database = {
           email?: string
           id?: string
           name?: string
+          phone?: string | null
           status?: string
           tenant_id?: string
           profile_id?: string
@@ -603,6 +618,14 @@ export type Database = {
       }
       submit_payment_proof: { Args: { p_booking_id: string; p_path: string }; Returns: undefined }
       held_rooms: { Args: { p_tenant_id: string }; Returns: string[] }
+      can_book: { Args: never; Returns: boolean }
+      closed_kos: { Args: never; Returns: string[] }
+      save_room_layout: { Args: { p_tenant_id: string; p_rooms: Json }; Returns: undefined }
+      setup_boarding_house_types: { Args: { p_data: Json }; Returns: string }
+      resubmit_tenant_revision_types: { Args: { p_tenant_id: string; p_data: Json }; Returns: undefined }
+      update_my_profile: { Args: { p_name: string; p_phone: string }; Returns: undefined }
+      kos_contact: { Args: { p_tenant_id: string }; Returns: string | null }
+      kos_has_contact: { Args: { p_tenant_id: string }; Returns: boolean }
       submit_bill_proof: { Args: { p_payment_id: string; p_path: string }; Returns: undefined }
       submit_complaint: { Args: { p_renter_id: string; p_title: string; p_description: string }; Returns: string }
       is_staff_invited: { Args: { p_email: string }; Returns: boolean }

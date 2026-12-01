@@ -20,11 +20,19 @@ export default async function BookingsPage() {
 
       {hasWhatsapp === false && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-          Nomor WhatsApp kos belum diisi, jadi penyewa tidak bisa bertanya rekening atau konfirmasi pembayaran.{" "}
+          Nomor WhatsApp kos ini belum diisi, jadi calon penyewa belum bisa booking. Pemilik bisa mengisinya di{" "}
+          <Link href="/dashboard/staff" className="font-semibold underline">
+            Kelola Akun Staf
+          </Link>{" "}
+          (nomor pengelola),{" "}
           <Link href="/dashboard/website-builder" className="font-semibold underline">
-            Isi di Website Builder, tab Kamar
+            Website Builder, tab Kamar
           </Link>
-          .
+          , atau{" "}
+          <Link href="/dashboard/profile" className="font-semibold underline">
+            Profil
+          </Link>{" "}
+          (nomor pemilik).
         </div>
       )}
 

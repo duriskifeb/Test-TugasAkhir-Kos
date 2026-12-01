@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { billState, daysUntil, isExpired, rupiah, tanggal } from "@/lib/rent";
+import { billState, canRent, daysUntil, isExpired, kosContact, rupiah, tanggal } from "@/lib/rent";
 
 export type RenterNotice = { id: string; tone: "bahaya" | "ingat" | "info"; text: string; href: string };
 
@@ -14,7 +14,7 @@ export const getRenterData = cache(async () => {
   if (!user) redirect("/login?sebagai=penyewa");
 
   const { data: profile } = await supabase.from("profiles").select("role, full_name, email, phone").eq("id", user.id).single();
-  if (profile?.role !== "renter") redirect("/dashboard");
+  if (!(await canRent(supabase, profile?.role))) redirect("/dashboard");
 
   const [rentalQuery, bookingQuery, complaintQuery] = await Promise.all([
     supabase.from("renters").select("*").eq("user_id", user.id).order("check_in_date", { ascending: false }),
@@ -33,22 +33,13 @@ export const getRenterData = cache(async () => {
   const payments = paymentRows ?? [];
 
   const tenantIds = [...new Set([...rentals.map((r) => r.tenant_id), ...bookings.map((b) => b.boarding_house_id)])];
-  const [{ data: tenantRows }, { data: sections }] = tenantIds.length
-    ? await Promise.all([
-        supabase.from("tenants").select("id, name, subdomain").in("id", tenantIds),
-        supabase.from("page_sections").select("tenant_id, content").eq("section_type", "features").in("tenant_id", tenantIds),
-      ])
-    : [{ data: [] }, { data: [] }];
-
+  const { data: tenantRows } = tenantIds.length
+    ? await supabase.from("tenants").select("id, name, subdomain").in("id", tenantIds)
+    : { data: [] };
   const kos = new Map(
-    (tenantRows ?? []).map((t) => [
-      t.id,
-      {
-        name: t.name,
-        subdomain: t.subdomain,
-        whatsapp: (sections?.find((s) => s.tenant_id === t.id)?.content as { whatsappNumber?: string } | undefined)?.whatsappNumber ?? "",
-      },
-    ]),
+    await Promise.all(
+      (tenantRows ?? []).map(async (t) => [t.id, { name: t.name, subdomain: t.subdomain, whatsapp: await kosContact(supabase, t.id) }] as const),
+    ),
   );
   const kosName = (id: string) => kos.get(id)?.name ?? "kos Anda";
 
@@ -73,7 +64,7 @@ export const getRenterData = cache(async () => {
     const href = `/kos/${kos.get(booking.boarding_house_id)?.subdomain}/checkout/bayar?booking=${booking.id}`;
     notices.push(
       booking.proof_path
-        ? { id: booking.id, tone: "info", href, text: `Booking ${booking.room_name_snapshot} menunggu verifikasi pemilik.` }
+        ? { id: booking.id, tone: "info", href, text: `Booking ${booking.room_name_snapshot} menunggu persetujuan pengelola.` }
         : { id: booking.id, tone: "ingat", href, text: `Selesaikan pembayaran booking ${booking.room_name_snapshot} dalam 24 jam.` },
     );
   }
@@ -84,12 +75,30 @@ export const getRenterData = cache(async () => {
       notices.push({ id: `end-${rental.id}`, tone: "info", href: "/renter/dashboard", text: `Masa sewa ${rental.room_name_snapshot ?? "kamar"} berakhir ${tanggal(rental.check_out_date)}.` });
     }
   }
+  // ---- jadwal bayar berikutnya per kamar, untuk ikon pengingat
+  const schedule = rentals
+    .filter((rental) => rental.status === "active")
+    .map((rental) => {
+      const next = payments.find((p) => p.renter_id === rental.id && billState(p) === "terjadwal");
+      const ends = rental.check_out_date ? ` Sewa berakhir ${tanggal(rental.check_out_date)}.` : "";
+      return {
+        id: rental.id,
+        room: `${rental.room_name_snapshot ?? "Kamar"} · ${kosName(rental.tenant_id)}`,
+        text: next
+          ? `Bayar ${rupiah(Number(next.amount))} pada ${tanggal(next.due_date)}, ${daysUntil(next.due_date)} hari lagi.`
+          : `Tidak ada tagihan terjadwal.${ends}`,
+      };
+    });
+
   const order = { bahaya: 0, ingat: 1, info: 2 };
   notices.sort((a, b) => order[a.tone] - order[b.tone]);
 
   return {
     user,
-    name: profile.full_name || user.email || "Penyewa",
+    name: profile?.full_name || user.email || "Penyewa",
+    schedule,
+    // Pemilik kos yang menyewa diberi jalan kembali ke dashboardnya.
+    isOwner: profile?.role === "owner",
     ready,
     rentals,
     bookings,

@@ -1157,3 +1157,12 @@
   border-color: #d92d20;
   box-shadow: 0 0 0 3px rgb(217 45 32 / 0.12);
 }
+
+/* Pita judul halaman penyewa: biru ke hijau seperti halaman awal, cukup gelap untuk teks putih. */
+.renter-hero {
+  background: linear-gradient(135deg, #0d6e99 0%, #087c67 100%);
+  color: #fff;
+}
+.renter-hero :focus-visible {
+  outline-color: #fff;
+}

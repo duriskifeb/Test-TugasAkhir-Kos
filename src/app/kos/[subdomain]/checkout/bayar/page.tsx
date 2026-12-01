@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { MessageCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { bookingCode, isExpired, rentPeriod, rupiah, tanggal, waLink } from "@/lib/rent";
+import { bookingCode, bookingConfirmText, isExpired, kosContact, rentPeriod, rupiah, tanggal, waLink } from "@/lib/rent";
 import { Notice } from "../Notice";
 import { PaymentStep } from "./PaymentStep";
 import { submitProof } from "../actions";
@@ -30,13 +30,7 @@ export default async function PaymentPage(props: {
   ]);
   if (!booking || !tenant || booking.boarding_house_id !== tenant.id) notFound();
 
-  const { data: features } = await supabase
-    .from("page_sections")
-    .select("content")
-    .eq("tenant_id", tenant.id)
-    .eq("section_type", "features")
-    .maybeSingle();
-  const waNumber = (features?.content as { whatsappNumber?: string } | null)?.whatsappNumber;
+  const waNumber = await kosContact(supabase, tenant.id);
 
   const period = rentPeriod(booking.rent_period);
   const amount = Number(booking.amount_payable ?? 0);
@@ -63,8 +57,9 @@ export default async function PaymentPage(props: {
     </Link>
   );
   const dashboard = (
-    <Link href="/login?sebagai=penyewa" className="btn btn-secondary btn-lg w-full">
-      Masuk ke Dashboard Penyewa
+    // Sudah masuk sejak mengisi form, jadi tidak perlu login lagi.
+    <Link href="/renter/dashboard" className="btn btn-secondary btn-lg w-full">
+      Buka Dashboard Penyewa
     </Link>
   );
 
@@ -96,19 +91,10 @@ export default async function PaymentPage(props: {
   }
 
   if (booking.proof_path) {
-    const confirm = waLink(
-      waNumber,
-      [
-        `Halo Admin ${tenant.name}, saya ${booking.renter_name}. Saya sudah transfer untuk booking ${booking.room_name_snapshot}.`,
-        `Sewa: ${period?.label}, ${booking.rent_count} ${period?.unit}, masuk ${tanggal(booking.planned_check_in)}`,
-        `Jumlah transfer: ${rupiah(amount)}`,
-        `Kode booking: ${code}`,
-        "Bukti sudah saya unggah. Mohon dicek, terima kasih.",
-      ].join("\n"),
-    );
+    const confirm = waLink(waNumber, bookingConfirmText(tenant.name, booking));
     return (
       <Notice title="Bukti terkirim">
-        <p>Menunggu verifikasi pemilik. Kamar ini ditahan untuk Anda sampai bookingnya diterima atau ditolak.</p>
+        <p>Satu langkah lagi: kirim konfirmasi lewat WhatsApp supaya pengelola menyetujui. Kamar ditahan untuk Anda sampai booking disetujui atau ditolak.</p>
         {summary}
         {confirm ? (
           <a href={confirm} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-lg w-full">
@@ -117,7 +103,7 @@ export default async function PaymentPage(props: {
           </a>
         ) : (
           <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
-            Pemilik kos belum mengisi nomor WhatsApp. Pemilik akan menghubungi Anda di {booking.renter_phone}.
+            Nomor WhatsApp kos belum tersedia. Bukti Anda sudah tersimpan dan menunggu diperiksa.
           </p>
         )}
         {dashboard}

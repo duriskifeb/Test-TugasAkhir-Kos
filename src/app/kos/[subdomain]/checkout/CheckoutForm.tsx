@@ -66,7 +66,7 @@ export function CheckoutForm({ subdomain, tenantName, room, account, pending }: 
               <p className="text-sm font-semibold text-primary">Langkah 1 dari 2</p>
               <h1 className="mt-1 font-display text-2xl font-bold">Form Pemesanan</h1>
               <p className="mt-1 text-sm text-gray-600">
-                {account ? `Anda masuk sebagai ${account.email}.` : `Akun penyewa untuk ${tenantName} dibuat otomatis dari data ini.`}
+                {account ? `Anda masuk sebagai ${account.email}.` : `Akun penyewa untuk ${tenantName} dibuat otomatis dari data ini. Pemilik kos cukup memakai akunnya sendiri.`}
               </p>
             </div>
 
@@ -105,8 +105,8 @@ export function CheckoutForm({ subdomain, tenantName, room, account, pending }: 
                       </div>
                       <div>
                         <label htmlFor="password" className={labelClass}>Kata Sandi</label>
-                        <input id="password" type="password" name="password" required minLength={8} autoComplete="new-password" className="field" />
-                        <p className="mt-1 text-xs text-gray-600">Minimal 8 karakter. Pernah menyewa? Pakai email dan sandi yang sama.</p>
+                        <input id="password" type="password" name="password" required minLength={6} autoComplete="new-password" className="field" />
+                        <p className="mt-1 text-xs text-gray-600">Akun baru minimal 8 karakter. Sudah punya akun penyewa atau pemilik kos? Pakai email dan sandi yang sama.</p>
                       </div>
                     </>
                   )}

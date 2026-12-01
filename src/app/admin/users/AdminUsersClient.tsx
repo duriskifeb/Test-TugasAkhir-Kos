@@ -3,17 +3,14 @@
 import { useState } from "react";
 import { Search, X } from "lucide-react";
 import { AdminUsersTable } from "./AdminUsersTable";
+import type { AccountRow } from "./accounts";
 
-type UserRow = {
-  id: string;
-  full_name: string | null;
-  email: string | null;
-  phone: string | null;
-  is_suspended: boolean | null;
-};
+const roleTabs = ["Semua", "Pemilik Kos", "Pengelola Kos"] as const;
 
-export function AdminUsersClient({ users, hasLoadError }: { users: UserRow[]; hasLoadError: boolean }) {
+export function AdminUsersClient({ users, hasLoadError }: { users: AccountRow[]; hasLoadError: boolean }) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [role, setRole] = useState<(typeof roleTabs)[number]>("Semua");
+  const shown = role === "Semua" ? users : users.filter((user) => user.role === role);
 
   return (
     <>
@@ -21,7 +18,7 @@ export function AdminUsersClient({ users, hasLoadError }: { users: UserRow[]; ha
         <div className="min-w-0 shrink-0">
           <h1 className="text-2xl font-bold text-gray-900">Manajemen Pengguna</h1>
           <p className="mt-1 text-gray-500">
-            Kelola akun Pemilik Kos, tangguhkan (suspend) jika ada pelanggaran.
+            Akun Pemilik Kos dan Pengelola Kos beserta kosnya.
           </p>
         </div>
         <div className="relative w-full sm:max-w-sm">
@@ -30,7 +27,7 @@ export function AdminUsersClient({ users, hasLoadError }: { users: UserRow[]; ha
             type="search"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Cari nama, email, atau nomor telepon..."
+            placeholder="Cari nama, email, telepon, atau kos..."
             aria-label="Cari pengguna"
             className="field pl-10 pr-10"
           />
@@ -46,9 +43,24 @@ export function AdminUsersClient({ users, hasLoadError }: { users: UserRow[]; ha
           )}
         </div>
       </div>
+      <div role="group" aria-label="Saring menurut peran" className="flex flex-wrap gap-2">
+        {roleTabs.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            aria-pressed={role === tab}
+            onClick={() => setRole(tab)}
+            className={`rounded-lg border px-4 py-2 text-sm font-semibold ${
+              role === tab ? "border-primary bg-primary-soft text-primary" : "border-gray-300 bg-white text-gray-700 hover:border-gray-400"
+            }`}
+          >
+            {tab} ({tab === "Semua" ? users.length : users.filter((user) => user.role === tab).length})
+          </button>
+        ))}
+      </div>
       <div className="min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
         <div className="overflow-x-auto p-4 sm:p-5">
-          <AdminUsersTable users={users} hasLoadError={hasLoadError} searchQuery={searchQuery} />
+          <AdminUsersTable users={shown} hasLoadError={hasLoadError} searchQuery={searchQuery} />
         </div>
       </div>
     </>

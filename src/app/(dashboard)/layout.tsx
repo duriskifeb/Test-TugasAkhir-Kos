@@ -1,6 +1,7 @@
 import { MobileNav, Sidebar } from "@/components/dashboard/Sidebar";
 import { Topbar } from "@/components/dashboard/Topbar";
 import { createClient } from "@/lib/supabase/server";
+import { getAssignedStaffTenantId } from "@/lib/staff";
 import { DashboardGate } from "@/components/dashboard/DashboardGate";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -53,9 +54,9 @@ export default async function DashboardLayout({
   }[] = [];
   let currentTenantId: string | null = null;
 
-  // Undangan staf hanya dipakai bila peran profil belum jelas. Pemilik kos tetap
-  // owner walaupun emailnya masih tertinggal sebagai pengelola di tenant_staffs.
-  if (staffData && role !== "staff" && role !== "owner") {
+  // Pemilik yang sudah punya kos tetap owner walaupun emailnya masih tertinggal sebagai pengelola;
+  // selain itu (termasuk akun pemilik tanpa kos) undangan aktif menentukan.
+  if (staffData && role !== "staff" && (await getAssignedStaffTenantId(supabase, user, role))) {
     role = "staff";
   }
 

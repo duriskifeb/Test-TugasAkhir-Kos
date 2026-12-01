@@ -1,7 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { defaultRules, parseFacilities, parseRules, type TenantType } from "@/lib/kos-options";
-import { initialForm, type WizardForm } from "@/components/dashboard/onboarding/types";
+import { emptyRoomType, initialForm, type WizardForm } from "@/components/dashboard/onboarding/types";
+import { facilityList, groupByType } from "@/lib/room-map";
 import { TenantRevisionWizard } from "./TenantRevisionWizard";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,7 +44,7 @@ export default async function TenantRevisionPage({ params }: { params: Promise<{
   ] = await Promise.all([
     supabase
       .from("rooms")
-      .select("name, price, room_type, tenant_type, size_length, size_width, created_at")
+      .select("name, price, room_type, tenant_type, size_length, size_width, facilities, created_at")
       .eq("boarding_house_id", tenantId)
       .is("deleted_at", null)
       .order("created_at", { ascending: true }),
@@ -63,7 +64,15 @@ export default async function TenantRevisionPage({ params }: { params: Promise<{
 
   const address = tenant.address ?? "";
   const splitAt = address.lastIndexOf(",");
-  const firstRoom = rooms?.[0];
+  const roomTypes = groupByType(rooms ?? []).map((list) => ({
+    type: list[0].room_type ?? "",
+    tenantType: (list[0].tenant_type as TenantType | null) ?? null,
+    sizeLength: Number(list[0].size_length ?? 3),
+    sizeWidth: Number(list[0].size_width ?? 3),
+    price: String(Math.round(Number(list[0].price))),
+    facilities: facilityList(list[0].facilities),
+    rooms: list.map((room) => room.name).join(", "),
+  }));
   const existingPhotos = storedImages(gallery?.content);
   const form: WizardForm = {
     ...initialForm,
@@ -81,12 +90,7 @@ export default async function TenantRevisionPage({ params }: { params: Promise<{
     locationAccuracy: tenant.location_accuracy,
     // Konfirmasi lama tidak berlaku: pemilik harus memeriksa ulang pin setelah revisi.
     locationConfirmed: false,
-    roomType: firstRoom?.room_type ?? "",
-    tenantType: (firstRoom?.tenant_type as TenantType | null) ?? null,
-    sizeLength: Number(firstRoom?.size_length ?? 3),
-    sizeWidth: Number(firstRoom?.size_width ?? 3),
-    count: rooms?.length ?? 1,
-    price: firstRoom ? String(Math.round(Number(firstRoom.price))) : "",
+    roomTypes: roomTypes.length ? roomTypes : [emptyRoomType],
     existingPhotos,
     facilities: parseFacilities(tenant.facilities),
     rules: parseRules(tenant.rules) ?? defaultRules,

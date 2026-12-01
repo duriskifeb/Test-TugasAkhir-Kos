@@ -11,12 +11,13 @@ import {
   facilitySections,
   generateDescription,
   photoCategories,
+  roomGroupIds,
   toggleFacility,
   type PhotoCategoryId,
   type Rules,
 } from "@/lib/kos-options";
 import { PhotoError, preparePhoto } from "@/lib/photo";
-import type { StepProps } from "./types";
+import { allFacilities, roomCount, type StepProps } from "./types";
 
 // ---------------------------------------------------------------- foto
 
@@ -158,15 +159,21 @@ function PhotoPicker({ form, set }: Pick<StepProps, "form" | "set">) {
 
 // ---------------------------------------------------------------- fasilitas
 
-function FacilityPicker({ form, set, errors }: StepProps) {
+// Fasilitas di dalam kamar diisi per tipe pada langkah Kamar; di sini hanya yang dipakai bersama.
+const sharedSections = facilitySections
+  .map((section) => ({
+    ...section,
+    hint: section.id === "dasar" ? "Layanan, keamanan, dan parkir. Fasilitas dalam kamar sudah diisi per tipe pada langkah Kamar." : section.hint,
+    groups: section.groups.filter((group) => !roomGroupIds.includes(group.id)),
+  }))
+  .filter((section) => section.groups.length > 0);
+
+function FacilityPicker({ form, set }: StepProps) {
   return (
     <div className="space-y-6">
       <SectionTitle>Fasilitas Kos</SectionTitle>
       <p className="text-sm text-gray-600">Lengkapi fasilitas sesuai foto agar kos lebih mudah ditemukan calon penyewa.</p>
-      {errors.facilities && (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800">{errors.facilities}</p>
-      )}
-      {facilitySections.map((section) => (
+      {sharedSections.map((section) => (
         <div key={section.id} className="space-y-4 rounded-xl border border-gray-200 p-4">
           <div>
             <h4 className="font-semibold text-gray-900">{section.title}</h4>
@@ -308,20 +315,23 @@ export function StepFotoFasilitas({ form, set, errors, revisionFields = [] }: St
           </label>
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              const [first] = form.roomTypes;
+              const prices = form.roomTypes.map((t) => Number(t.price)).filter((price) => price > 0);
               set({
                 description: generateDescription({
                   name: form.name.trim(),
                   region: form.region.trim(),
-                  tenantType: form.tenantType,
-                  count: form.count,
-                  size: [form.sizeLength, form.sizeWidth],
-                  price: Number(form.price),
-                  facilities: form.facilities,
+                  tenantType: form.roomTypes.every((t) => t.tenantType === first.tenantType) ? first.tenantType : null,
+                  count: roomCount(form.roomTypes),
+                  types: form.roomTypes.length,
+                  size: [first.sizeLength, first.sizeWidth],
+                  price: prices.length ? Math.min(...prices) : 0,
+                  facilities: allFacilities(form),
                   rules: form.rules,
                 }),
-              })
-            }
+              });
+            }}
             className="btn btn-secondary"
           >
             <Sparkles className="size-4" />

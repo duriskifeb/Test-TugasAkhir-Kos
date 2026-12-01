@@ -144,7 +144,7 @@ export async function resubmitTenantRevision(
     return { success: false, error: "Data foto kos gagal dimuat. Silakan coba kembali." };
   }
 
-  const { error: updateError } = await supabase.rpc("resubmit_tenant_revision", {
+  const { error: updateError } = await supabase.rpc("resubmit_tenant_revision_types", {
     p_tenant_id: tenantId,
     p_data: payload as unknown as Json,
   });
@@ -154,7 +154,7 @@ export async function resubmitTenantRevision(
       return { success: false, error: updateError.message };
     }
     if (updateError.code === "PGRST202") {
-      return { success: false, error: "Fitur revisi belum siap. Jalankan migrasi database terbaru." };
+      return { success: false, error: "Fitur revisi belum siap. Jalankan migrasi 20261209000000 di Supabase." };
     }
     return { success: false, error: "Data revisi gagal dikirim. Silakan coba kembali." };
   }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import { createServerClient } from "@supabase/ssr";
 
 const RESET_PATH = "/atur-sandi-baru";
 
@@ -19,6 +20,34 @@ function isRecoveryLink(request: NextRequest) {
   );
 }
 
+function sessionClient(request: NextRequest, response?: NextResponse) {
+  return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll: (cookies) => cookies.forEach(({ name, value, options }) => response?.cookies.set(name, value, options)),
+    },
+  });
+}
+
+async function isSuspended(request: NextRequest, userId: string) {
+  const { data } = await sessionClient(request).from("profiles").select("is_suspended").eq("id", userId).maybeSingle();
+  return data?.is_suspended === true;
+}
+
+/** Mengakhiri semua sesi akun itu lalu mengarahkan ke halaman masuk dengan penjelasan. */
+async function signOutBlocked(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const url = request.nextUrl.clone();
+  url.pathname = "/login";
+  url.search = pathname.startsWith("/renter") ? "?sebagai=penyewa&diblokir=1" : "?diblokir=1";
+  // Di halaman masuk sendiri cukup keluarkan, tanpa mengalihkan lagi.
+  const response = pathname === "/login" ? NextResponse.next() : NextResponse.redirect(url);
+  await sessionClient(request, response).auth.signOut();
+  // Jaga-jaga bila layanan login menolak permintaan keluar: cookie sesi tetap dibuang.
+  request.cookies.getAll().forEach(({ name }) => name.startsWith("sb-") && response.cookies.delete(name));
+  return response;
+}
+
 /**
  * Root Next.js Proxy (sebelumnya: Middleware).
  * Di Next.js 16, `middleware.ts` sudah deprecated → gunakan `proxy.ts`.
@@ -34,6 +63,11 @@ export async function proxy(request: NextRequest) {
   requestHeaders.set("x-pathname", pathname);
   const pathAwareRequest = new NextRequest(request, { headers: requestHeaders });
   const { supabaseResponse, user } = await updateSession(pathAwareRequest);
+
+  // Akun yang disuspend admin dikeluarkan di halaman mana pun, termasuk yang masuk lewat Google.
+  if (user && (await isSuspended(pathAwareRequest, user.id))) {
+    return signOutBlocked(pathAwareRequest);
+  }
 
   // Tautan ganti sandi harus menang sebelum aturan login/dashboard di bawah.
   if (isRecoveryLink(request)) {

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { isAdmin } from "@/lib/admin";
 
@@ -18,11 +19,12 @@ export async function toggleSuspend(formData: FormData) {
     throw new Error("Hanya admin yang dapat mengubah status akun pengguna.");
   }
 
+  const suspend = suspendedValue !== "true";
   const { data, error } = await supabase
     .from("profiles")
-    .update({ is_suspended: suspendedValue !== "true" })
+    .update({ is_suspended: suspend })
     .eq("id", id)
-    .eq("role", "owner")
+    .in("role", ["owner", "staff"])
     .select("id");
 
   if (error) {
@@ -31,6 +33,14 @@ export async function toggleSuspend(formData: FormData) {
   }
   if (!data?.length) {
     throw new Error("Status akun pengguna tidak berubah. Pastikan pengguna masih tersedia.");
+  }
+
+  // Blokir juga di sistem login Supabase. Bila gagal, aplikasi tetap memblokir lewat tanda di profil.
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (serviceRoleKey) {
+    const admin = createAdminClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+    const { error: banError } = await admin.auth.admin.updateUserById(id, { ban_duration: suspend ? "876000h" : "none" });
+    if (banError) console.error("Gagal mengubah blokir login:", banError.message);
   }
 
   revalidatePath("/admin/users");

@@ -2,7 +2,9 @@ import { createClient } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { BedDouble, Check, MapPin, X } from "lucide-react";
-import { RoomCard, type RoomState } from "./RoomCard";
+import { type RoomState } from "./RoomCard";
+import { PublicRooms } from "./PublicRooms";
+import { ClosedKos } from "./ClosedKos";
 import { EditableField } from "@/components/builder/EditableField";
 import { PreviewImage } from "@/components/builder/PreviewImage";
 import { PreviewLiveBridge } from "@/components/builder/PreviewLiveBridge";
@@ -76,6 +78,9 @@ export default async function PublicTenantPage(props: {
   if (!tenant || tenant.status !== "VERIFIED") {
     notFound();
   }
+  // Kos yang akun pemiliknya disuspend admin ditutup untuk publik.
+  const { data: closed } = await supabase.rpc("closed_kos");
+  if (closed?.includes(tenant.id)) return <ClosedKos name={tenant.name} />;
 
   // 2. Ambil tema
   const theme: { primaryColor: string; fontFamily: string; templateStyle?: string } =
@@ -144,9 +149,8 @@ export default async function PublicTenantPage(props: {
   const heldIds = new Set(held ?? []);
   const roomState = (room: { id: string; status: string }): RoomState =>
     room.status === "occupied" ? "terisi" : room.status === "maintenance" ? "perbaikan" : heldIds.has(room.id) ? "dibooking" : "tersedia";
-  // Yang bisa dipesan di urutan atas, tetap diurutkan menurut harga.
-  const rooms = (allRooms ?? []).slice().sort((a, b) => Number(roomState(a) !== "tersedia") - Number(roomState(b) !== "tersedia"));
-  const availableCount = rooms.filter((room) => roomState(room) === "tersedia").length;
+  const rooms = (allRooms ?? []).map((room) => ({ ...room, state: roomState(room) }));
+  const availableCount = rooms.filter((room) => room.state === "tersedia").length;
 
   // 5. Tentukan Urutan Render Layout Berdasarkan Database
   const sectionTypesToRender =
@@ -264,11 +268,7 @@ export default async function PublicTenantPage(props: {
                 )}
 
                 {rooms.length > 0 ? (
-                  <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {rooms.map((room) => (
-                      <RoomCard key={room.id} room={room} state={roomState(room)} template={templateStyle} subdomain={params.subdomain} />
-                    ))}
-                  </div>
+                  <PublicRooms rooms={rooms} template={templateStyle} subdomain={params.subdomain} />
                 ) : (
                   <div className="mt-8 rounded-xl border border-dashed border-gray-300 bg-white p-12 text-center">
                     <BedDouble className="mx-auto mb-4 size-10 text-gray-500" />

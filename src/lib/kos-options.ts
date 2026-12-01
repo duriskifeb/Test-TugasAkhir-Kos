@@ -81,7 +81,7 @@ export const facilityGroups: FacilityGroup[] = facilitySections.flatMap((section
 export type Facilities = Record<string, string[]>;
 
 /** Grup yang melekat pada kamar. Pilihannya disalin ke daftar fasilitas tiap kamar. */
-const roomGroupIds = ["kamar_mandi", "kamar_tidur", "udara", "perabot_tidur", "perabot_mandi", "hiburan"];
+export const roomGroupIds = ["kamar_mandi", "kamar_tidur", "udara", "perabot_tidur", "perabot_mandi", "hiburan"];
 
 /** Pilihan satu grup dalam urutan baku, bukan urutan saat diklik. */
 const inOrder = (facilities: Facilities, id: string): string[] =>
@@ -98,10 +98,6 @@ export function highlightsFrom(facilities: Facilities): string[] {
     .flatMap((id) => inOrder(facilities, id))
     .filter((label) => !/^(Tanpa|Tidak)/i.test(label))
     .slice(0, 3);
-}
-
-export function missingRequiredGroups(facilities: Facilities): string[] {
-  return facilityGroups.filter((g) => g.required && !(facilities[g.id]?.length > 0)).map((g) => g.title);
 }
 
 /** Memilih atau melepas satu fasilitas, termasuk melepas pasangannya bila saling meniadakan. */
@@ -260,16 +256,17 @@ export type KosPayload = {
   facilities: Facilities;
   rules: Rules;
   highlights: string[];
-  room_facilities: string[];
   photos: string[];
-  room: {
+  room_types: {
     type: string;
     tenant_type: TenantType;
     size_length: number;
     size_width: number;
-    count: number;
     price: number;
-  };
+    facilities: string[];
+    /** Nomor atau nama tiap kamar, persis seperti ditulis pemilik. */
+    names: string[];
+  }[];
 };
 
 export const slugify = (text: string) =>
@@ -289,6 +286,8 @@ export function generateDescription(input: {
   region: string;
   tenantType: TenantType | null;
   count: number;
+  /** Jumlah tipe kamar; bila lebih dari satu, price adalah harga terendah. */
+  types: number;
   size: [number, number];
   price: number;
   facilities: Facilities;
@@ -298,7 +297,11 @@ export function generateDescription(input: {
   const where = input.region ? ` di ${input.region}` : "";
   const parts = [input.name ? `${input.name} adalah ${kind}${where}.` : `Ini adalah ${kind}${where}.`];
   if (input.count > 0 && input.price > 0) {
-    parts.push(`Tersedia ${input.count} kamar berukuran ${formatSize(...input.size)} dengan harga ${formatRupiah(input.price)} per bulan.`);
+    parts.push(
+      input.types > 1
+        ? `Tersedia ${input.count} kamar dalam ${input.types} tipe dengan harga mulai ${formatRupiah(input.price)} per bulan.`
+        : `Tersedia ${input.count} kamar berukuran ${formatSize(...input.size)} dengan harga ${formatRupiah(input.price)} per bulan.`,
+    );
   }
   const picked = [...roomFacilities(input.facilities), ...inOrder(input.facilities, "layanan"), ...inOrder(input.facilities, "keamanan")]
     .filter((label) => !/^(Tanpa|Tidak)/i.test(label))

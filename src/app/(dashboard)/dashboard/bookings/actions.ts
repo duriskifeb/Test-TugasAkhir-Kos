@@ -36,13 +36,18 @@ export async function getBookings() {
     : { data: [] };
   const urls = new Map((signed ?? []).map((item) => [item.path, item.signedUrl]));
 
-  const { data: features } = await supabase
-    .from("page_sections")
-    .select("content")
-    .eq("tenant_id", tenantId)
-    .eq("section_type", "features")
-    .maybeSingle();
-  const hasWhatsapp = !!(features?.content as { whatsappNumber?: string } | null)?.whatsappNumber?.trim();
+  // Kos tanpa nomor (pengelola maupun kos) tidak bisa menerima booking, jadi pemilik diingatkan.
+  const { data: hasContact, error: contactError } = await supabase.rpc("kos_has_contact", { p_tenant_id: tenantId });
+  let hasWhatsapp = hasContact === true;
+  if (contactError) {
+    const { data: features } = await supabase
+      .from("page_sections")
+      .select("content")
+      .eq("tenant_id", tenantId)
+      .eq("section_type", "features")
+      .maybeSingle();
+    hasWhatsapp = !!(features?.content as { whatsappNumber?: string } | null)?.whatsappNumber?.trim();
+  }
 
   return {
     error: null,

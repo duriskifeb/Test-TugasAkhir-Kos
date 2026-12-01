@@ -16,7 +16,7 @@ export default function CreateRoomPage() {
         </Link>
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Tambah Kamar Baru</h1>
-          <p className="text-gray-500 mt-1">Masukkan detail tipe kamar yang akan disewakan.</p>
+          <p className="text-gray-500 mt-1">Satu kali isi bisa untuk beberapa kamar yang harga dan fasilitasnya sama.</p>
         </div>
       </div>
 

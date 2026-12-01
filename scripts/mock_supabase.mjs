@@ -275,15 +275,64 @@ function periodPrice(room, period) {
     : period === "tahunan" ? Number(room.price_yearly) || monthly * 12 : monthly;
 }
 const uniqueCode = () => 1 + Math.floor(Math.random() * 999);
+// Meniru penjaga suspend (migrasi 20261212000000).
+const isSuspendedId = (id) => db.profiles.find((p) => p.id === id)?.is_suspended === true;
+const isSuspendedEmail = (email) => users.some((u) => u.email.toLowerCase() === String(email || "").trim().toLowerCase() && isSuspendedId(u.id));
+const closedKos = () => db.tenants.filter((t) => isSuspendedId(t.owner_id)).map((t) => t.id);
+// Meniru dua penjaga migrasi 20261211000000.
+const OWNER_AS_STAFF = "Email ini milik akun pemilik kos, tidak bisa dijadikan pengelola.";
+const isKosOwnerEmail = (email) => users.some((u) => u.email.toLowerCase() === String(email || "").trim().toLowerCase() && db.tenants.some((t) => t.owner_id === u.id));
+const ownsOtherKosOnly = (userId, tenantId) => db.tenants.some((t) => t.owner_id === userId) && !db.tenants.some((t) => t.id === tenantId && t.owner_id === userId);
+// Meniru can_book (migrasi 20261210000000).
+function canBook(user) {
+  const profile = db.profiles.find((p) => p.id === user?.id);
+  if (!profile) return false;
+  if (profile.role === "renter") return true;
+  if (profile.role !== "owner") return false;
+  return db.tenants.some((t) => t.owner_id === profile.id) || !db.tenant_staffs.some((s) => s.status === "active" && s.email.toLowerCase() === user.email.toLowerCase());
+}
+// Meniru kos_contact_source (migrasi 20261206000000).
+function contactSource(tenantId) {
+  const valid = (v) => String(v ?? "").replace(/\D/g, "").length >= 9;
+  const staff = db.tenant_staffs.filter((s) => s.tenant_id === tenantId && s.status === "active" && valid(s.phone) && !isSuspendedEmail(s.email)).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))[0];
+  if (staff) return staff.phone;
+  const number = db.page_sections.find((s) => s.tenant_id === tenantId && s.section_type === "features")?.content?.whatsappNumber;
+  if (valid(number)) return number;
+  const ownerId = db.tenants.find((t) => t.id === tenantId)?.owner_id;
+  const owner = db.profiles.find((p) => p.id === ownerId)?.phone;
+  return valid(owner) ? owner : null;
+}
+const ownsOrRents = (tenantId, user) => !!user && (db.bookings.some((b) => b.boarding_house_id === tenantId && b.user_id === user.id) || db.renters.some((r) => r.tenant_id === tenantId && r.user_id === user.id));
 
+// Meniru save_room_layout (migrasi 20261208000000).
+function saveRoomLayout({ p_tenant_id, p_rooms }, user) {
+  if (!db.tenants.some((t) => t.id === p_tenant_id && t.owner_id === user?.id)) stop("Hanya pemilik kos yang bisa menyusun denah.", "42501");
+  if (new Set(p_rooms.map((r) => `${r.floor}:${r.row}:${r.col}`)).size !== p_rooms.length) stop("Dua kamar tidak boleh berada di kotak yang sama.");
+  for (const spot of p_rooms) {
+    const room = db.rooms.find((r) => r.id === spot.id && r.boarding_house_id === p_tenant_id);
+    if (room) Object.assign(room, { floor: spot.floor, map_row: spot.row, map_col: spot.col });
+  }
+}
+// Meniru update_my_profile (migrasi 20261205000000).
+function updateMyProfile({ p_name, p_phone }, user) {
+  if (!user) stop("Sesi berakhir. Silakan masuk lagi.", "28000");
+  const name = String(p_name ?? "").trim(), phone = String(p_phone ?? "").trim() || null;
+  if (name.length < 2 || name.length > 100) stop("Nama lengkap wajib diisi, 2 sampai 100 huruf.");
+  if (phone && !/^[0-9+() -]{8,20}$/.test(phone)) stop("Nomor telepon tidak sesuai. Isi 8 sampai 20 angka.");
+  const profile = db.profiles.find((p) => p.id === user.id);
+  Object.assign(profile, { full_name: name, phone, updated_at: new Date().toISOString() });
+  if (profile.role === "owner" && db.tenants.some((t) => t.owner_id === user.id)) return;
+  db.tenant_staffs.filter((s) => s.status === "active" && s.email.toLowerCase() === user.email.toLowerCase()).forEach((s) => Object.assign(s, { name, phone }));
+}
 function createBooking(a, user) {
   if (!user) stop("Silakan masuk atau buat akun penyewa terlebih dahulu.", "28000");
-  if (db.profiles.find((p) => p.id === user.id)?.role !== "renter") stop("Akun ini bukan akun penyewa. Gunakan email lain untuk menyewa.", "42501");
+  if (!canBook(user)) stop("Akun ini tidak bisa dipakai menyewa. Pengelola dan admin harus memakai email lain.", "42501");
   const max = { harian: 30, mingguan: 12, bulanan: 12, tahunan: 3 }[a.p_period];
   if (!max || !(a.p_count >= 1 && a.p_count <= max)) stop("Jenis atau lama sewa tidak sesuai.");
   if (!a.p_check_in || a.p_check_in < new Date().toISOString().slice(0, 10)) stop("Tanggal masuk tidak sesuai. Pilih hari ini sampai satu tahun ke depan.");
   const room = db.rooms.find((r) => r.id === a.p_room_id && !r.deleted_at);
   if (!room || db.tenants.find((t) => t.id === room.boarding_house_id)?.status !== "VERIFIED") stop("Kamar tidak ditemukan.");
+  if (!contactSource(room.boarding_house_id)) stop("Kos ini belum bisa menerima booking karena nomor WhatsApp belum diisi.");
   if (room.status !== "available") stop("Kamar ini sudah terisi atau sedang diperbaiki.");
   if (heldRooms(room.boarding_house_id).includes(room.id)) stop("Kamar ini sudah dibooking orang lain.");
   const mine = (b) => b.user_id === user.id && b.boarding_house_id === room.boarding_house_id && b.status === "pending";
@@ -293,6 +342,9 @@ function createBooking(a, user) {
   const price = periodPrice(room, a.p_period);
   const due = a.p_period === "harian" || a.p_period === "mingguan" ? price * a.p_count : price;
   const code = uniqueCode();
+  if (ownsOtherKosOnly(user.id, room.boarding_house_id)) stop("Akun pemilik kos hanya bisa booking di kos miliknya sendiri.", "42501");
+  if (isSuspendedId(user.id)) stop("Akun Anda sedang diblokir admin.", "42501");
+  if (closedKos().includes(room.boarding_house_id)) stop("Kos ini sedang tidak menerima booking.");
   const row = { id: uid(), boarding_house_id: room.boarding_house_id, room_id: room.id, user_id: user.id, renter_name: a.p_name.trim(), renter_phone: a.p_phone.trim(), renter_email: user.email,
     planned_check_in: a.p_check_in, status: "pending", additional_notes: null, rent_period: a.p_period, rent_count: a.p_count, period_price: price, total_price: price * a.p_count,
     unique_code: code, amount_payable: due + code, proof_path: null, proof_submitted_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
@@ -405,6 +457,49 @@ function setupBoardingHouse(d, user) {
   add("rooms", 3, {});
   if (photos.length) add("gallery", 4, { title: "Galeri Foto", images: photos.map((url) => ({ url })) });
   return tenant.id;
+}
+
+// Meniru expand_room_types dan dua pembungkusnya (migrasi 20261209000000).
+function expandRoomTypes(types) {
+  if (!Array.isArray(types) || types.length < 1 || types.length > 20) stop("Isi 1 sampai 20 tipe kamar.");
+  const rooms = [], seen = new Set();
+  for (const t of types) {
+    if (!["putra", "putri", "campur"].includes(t.tenant_type)) stop("Pilih tipe penyewa untuk tiap tipe kamar.");
+    if (!(Number(t.price) > 0)) stop("Harga sewa per bulan wajib diisi untuk tiap tipe kamar.");
+    if (!t.facilities?.length) stop("Fasilitas kamar wajib dipilih untuk tiap tipe.");
+    if (!t.names?.length) stop("Isi nomor kamar untuk tiap tipe.");
+    for (const name of t.names) {
+      if (seen.has(name.toLowerCase())) stop(`Nomor kamar ${name} ditulis dua kali.`);
+      seen.add(name.toLowerCase());
+      rooms.push({ name, price: Number(t.price), room_type: t.type?.trim() || null, tenant_type: t.tenant_type, size_length: t.size_length, size_width: t.size_width, facilities: t.facilities });
+    }
+  }
+  if (rooms.length > 100) stop("Jumlah kamar maksimal 100.");
+  return rooms;
+}
+const newRoom = (tenantId, room) => ({ id: uid(), boarding_house_id: tenantId, status: "available", created_at: new Date().toISOString(), deleted_at: null, ...room });
+function setupBoardingHouseTypes(d, user) {
+  const rooms = expandRoomTypes(d.room_types);
+  const first = d.room_types[0];
+  const tenantId = setupBoardingHouse({ ...d, room: { ...first, count: 1 }, room_facilities: first.facilities }, user);
+  db.rooms = db.rooms.filter((r) => r.boarding_house_id !== tenantId);
+  db.rooms.push(...rooms.map((room) => newRoom(tenantId, room)));
+  return tenantId;
+}
+function resubmitRevisionTypes({ p_tenant_id, p_data }, user) {
+  const rooms = expandRoomTypes(p_data.room_types);
+  const tenant = db.tenants.find((t) => t.id === p_tenant_id && t.owner_id === user?.id);
+  if (!tenant || tenant.status !== "NEEDS_REVISION") stop("Data kos tidak ditemukan atau tidak sedang menunggu perbaikan.", "42501");
+  Object.assign(tenant, { name: p_data.name, facilities: p_data.facilities, status: "UNVERIFIED", revision_note: null, revision_fields: [] });
+  const old = db.rooms.filter((r) => r.boarding_house_id === p_tenant_id && !r.deleted_at);
+  const keep = new Set();
+  for (const room of rooms) {
+    let found = old.find((r) => r.name.toLowerCase() === room.name.toLowerCase());
+    if (found) Object.assign(found, room);
+    else db.rooms.push((found = newRoom(p_tenant_id, room)));
+    keep.add(found.id);
+  }
+  old.filter((r) => !keep.has(r.id)).forEach((r) => (r.deleted_at = new Date().toISOString()));
 }
 
 // ---------------------------------------------------------------- server
@@ -538,6 +633,7 @@ const server = http.createServer(async (req, res) => {
         return u ? send(res, 200, session(u)) : send(res, 400, { code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" });
       }
       const u = users.find((x) => x.email.toLowerCase() === String(body.email || "").toLowerCase() && x.password === body.password);
+      if (u?.banned) return send(res, 400, { code: 400, error_code: "user_banned", msg: "User is banned" });
       return u ? send(res, 200, session(u)) : send(res, 400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
     }
     if (path === "/auth/v1/signup") {
@@ -554,13 +650,28 @@ const server = http.createServer(async (req, res) => {
       db.profiles.push({ id: u.id, full_name: meta.full_name ?? null, role, email: u.email, phone: meta.phone ?? null, is_suspended: false, created_at: new Date().toISOString(), updated_at: null });
       return send(res, 200, session(u));
     }
+    // Meniru admin.updateUserById untuk blokir akun.
+    if (path.startsWith("/auth/v1/admin/users/") && req.method === "PUT") {
+      const u = users.find((x) => x.id === path.split("/").pop());
+      if (!u) return send(res, 404, { code: 404, msg: "User not found" });
+      u.banned = ((await readBody(req)) || {}).ban_duration !== "none";
+      return send(res, 200, userJson(u));
+    }
     if (path === "/auth/v1/user") {
       const u = userFromAuth(req);
       if (!u) return send(res, 401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
-      if (req.method === "PUT") { const body = (await readBody(req)) || {}; if (body.password) u.password = body.password; }
+      if (req.method === "PUT") { const body = (await readBody(req)) || {}; if (body.password) u.password = body.password; if (body.data) Object.assign(u.meta, body.data); }
       return send(res, 200, userJson(u));
     }
     if (path === "/auth/v1/recover") { await readBody(req); return send(res, 200, {}); }
+    // Meniru inviteUserByEmail: alamat berisi "tidaksah" ditolak, email terdaftar juga.
+    if (path === "/auth/v1/invite") {
+      const body = (await readBody(req)) || {};
+      const email = String(body.email || "");
+      if (email.includes("tidaksah")) return send(res, 400, { code: 400, error_code: "email_address_invalid", msg: `Email address "${email}" is invalid` });
+      if (users.some((u) => u.email.toLowerCase() === email.toLowerCase())) return send(res, 422, { code: 422, error_code: "email_exists", msg: "A user with this email address has already been registered" });
+      return send(res, 200, { id: uid(), email });
+    }
     if (path === "/auth/v1/logout") return send(res, 204);
 
     // ---- rpc
@@ -568,8 +679,14 @@ const server = http.createServer(async (req, res) => {
       const fn = path.split("/").pop();
       const body = (await readBody(req)) || {};
       if (fn === "held_rooms") return send(res, 200, heldRooms(body.p_tenant_id));
+      if (fn === "closed_kos") return send(res, 200, closedKos());
+      if (fn === "can_book") return send(res, 200, JSON.stringify(canBook(userFromAuth(req))));
+      if (fn === "kos_has_contact") return send(res, 200, JSON.stringify(!!contactSource(body.p_tenant_id)));
+      if (fn === "kos_contact") return send(res, 200, JSON.stringify(ownsOrRents(body.p_tenant_id, userFromAuth(req)) ? contactSource(body.p_tenant_id) : null));
       const rentalRpc = {
         approve_booking: () => approveBooking(body.p_booking_id),
+        update_my_profile: () => updateMyProfile(body, userFromAuth(req)),
+        save_room_layout: () => saveRoomLayout(body, userFromAuth(req)),
         create_booking: () => createBooking(body, userFromAuth(req)),
         submit_payment_proof: () => submitProof(body, userFromAuth(req)),
         submit_bill_proof: () => submitBillProof(body, userFromAuth(req)),
@@ -581,6 +698,12 @@ const server = http.createServer(async (req, res) => {
       }
       if (fn === "is_admin") return send(res, 200, JSON.stringify(userFromAuth(req)?.meta.role === "admin"));
       if (fn === "is_staff_invited") return send(res, 200, JSON.stringify(db.tenant_staffs.some((s) => s.email.toLowerCase() === String(body.p_email || "").trim().toLowerCase())));
+      if (fn === "setup_boarding_house_types" || fn === "resubmit_tenant_revision_types") {
+        try {
+          const result = fn === "setup_boarding_house_types" ? setupBoardingHouseTypes(body.p_data, userFromAuth(req)) : resubmitRevisionTypes(body, userFromAuth(req));
+          return send(res, 200, JSON.stringify(result ?? null));
+        } catch (e) { return pgErr(res, 400, e.message, e.code || "P0001"); }
+      }
       if (fn === "setup_boarding_house") {
         try { return send(res, 200, JSON.stringify(setupBoardingHouse(body.p_data, userFromAuth(req)))); }
         catch (e) { return pgErr(res, 400, e.message, e.code || "P0001"); }
@@ -624,6 +747,8 @@ const server = http.createServer(async (req, res) => {
       const created = [];
       const onConflict = url.searchParams.get("on_conflict") || "id";
       for (const input of list) {
+        if (table === "tenant_staffs" && isKosOwnerEmail(input.email)) return pgErr(res, 400, OWNER_AS_STAFF, "23514");
+        if (table === "tenant_staffs" && isSuspendedEmail(input.email)) return pgErr(res, 400, "Akun email ini sedang diblokir admin, tidak bisa dijadikan pengelola.", "23514");
         const existing = prefer.includes("merge-duplicates") ? db[table].find((r) => r[onConflict] === input[onConflict]) : null;
         if (existing) { Object.assign(existing, input); created.push(existing); continue; }
         const row = { id: uid(), created_at: new Date().toISOString(), ...(DEFAULTS[table]?.() || {}), ...input };

@@ -1,13 +1,13 @@
 import { cookies } from "next/headers";
 import type { createClient } from "@/lib/supabase/server";
-import { getActiveStaffTenantId } from "@/lib/staff";
+import { getAssignedStaffTenantId } from "@/lib/staff";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
 /**
  * Kos yang sedang dikerjakan pengguna: cabang aktif bagi pemilik, kos tugas bagi pengelola.
- * Aturannya sama dengan layout dashboard: akun pemilik tetap pemilik walau emailnya masih tercatat
- * sebagai pengelola di tenant_staffs, jadi tidak pernah membuka data kos orang lain.
+ * Aturannya sama dengan layout dashboard (lihat getAssignedStaffTenantId): pemilik yang punya kos
+ * tidak pernah membuka data kos orang lain walau emailnya masih tercatat sebagai pengelola.
  */
 export async function getCurrentTenantId(
   supabase: SupabaseClient,
@@ -15,11 +15,9 @@ export async function getCurrentTenantId(
 ): Promise<string | null> {
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
 
-  if (profile?.role !== "owner") {
-    const staffTenantId = await getActiveStaffTenantId(supabase, user.email);
-    if (staffTenantId) return staffTenantId;
-    if (profile?.role === "staff") return null;
-  }
+  const staffTenantId = await getAssignedStaffTenantId(supabase, user, profile?.role);
+  if (staffTenantId) return staffTenantId;
+  if (profile?.role === "staff") return null;
 
   const { data: tenants } = await supabase
     .from("tenants")

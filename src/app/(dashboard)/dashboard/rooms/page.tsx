@@ -85,6 +85,7 @@ export default async function RoomsPage() {
                               room.room_type,
                               room.tenant_type && tenantTypeLabel[room.tenant_type as TenantType],
                               room.size_length && room.size_width && formatSize(room.size_length, room.size_width),
+                              room.floor && `Lantai ${room.floor}`,
                             ]
                               .filter(Boolean)
                               .join(" · ") || `ID: ${room.id.substring(0, 8)}`}

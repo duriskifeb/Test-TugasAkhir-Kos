@@ -31,25 +31,25 @@ export function Topbar({
   const activeTenant = tenants.find((t) => t.id === currentTenantId);
 
   useEffect(() => {
-    async function loadUser() {
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        const name = user.user_metadata?.full_name || "Pemilik Kos";
-        const email = user.email || "";
-        // Ambil inisial (1-2 huruf pertama)
-        const initials = name
-          .split(" ")
-          .map((n: string) => n[0])
-          .join("")
-          .substring(0, 2)
-          .toUpperCase();
-        setUserProfile({ name, email, initials });
-      }
+    const supabase = createClient();
+    function show(user: { email?: string; user_metadata?: Record<string, unknown> }) {
+      const name = String(user.user_metadata?.full_name || "Pemilik Kos");
+      const email = user.email || "";
+      // Ambil inisial (1-2 huruf pertama)
+      const initials = name
+        .split(" ")
+        .map((n) => n[0])
+        .join("")
+        .substring(0, 2)
+        .toUpperCase();
+      setUserProfile({ name, email, initials });
     }
-    loadUser();
+    supabase.auth.getUser().then(({ data: { user } }) => user && show(user));
+    // Nama diganti di halaman Profil: perbarui tanpa memuat ulang halaman.
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "USER_UPDATED" && session) show(session.user);
+    });
+    return () => data.subscription.unsubscribe();
   }, []);
 
   // Menutup dropdown jika klik di luar

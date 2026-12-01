@@ -8,6 +8,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { getAuthErrorMessage } from "@/lib/auth-error-message";
 import { AuthShell } from "@/components/ui/AuthShell";
+import { canRent } from "@/lib/rent";
+import { BLOCKED_MESSAGE } from "@/lib/suspension";
 
 function GoogleIcon() {
   return (
@@ -54,10 +56,13 @@ function LoginForm() {
   const [googleLoading, setGoogleLoading] = useState(false);
 
   useEffect(() => {
-    const reason = new URLSearchParams(window.location.search).get("oauth_error");
+    const params = new URLSearchParams(window.location.search);
+    const reason = params.get("diblokir") ? "blocked" : params.get("oauth_error");
     if (!reason) return;
     void Promise.resolve().then(() => {
-      if (reason === "role") {
+      if (reason === "blocked") {
+        setError(BLOCKED_MESSAGE);
+      } else if (reason === "role") {
         setError("Akun Google berhasil masuk, tetapi peran akun belum terdaftar. Hubungi administrator.");
       } else if (reason === "cancelled") {
         setError("Proses login Google dibatalkan. Silakan coba lagi.");
@@ -109,13 +114,19 @@ function LoginForm() {
       let redirectUrl = "/dashboard";
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
-        .select("role")
+        .select("role, is_suspended")
         .eq("id", signInData.user.id)
         .maybeSingle();
 
       if (profileError) {
         console.error("Gagal membaca role profil setelah login:", profileError);
         setError("Login berhasil, tetapi profil akun gagal dimuat. Coba muat ulang halaman atau hubungi administrator.");
+        return;
+      }
+
+      if (profile?.is_suspended) {
+        await supabase.auth.signOut();
+        setError(BLOCKED_MESSAGE);
         return;
       }
 
@@ -129,16 +140,16 @@ function LoginForm() {
           ? storedRole
           : "owner";
 
-      if (asRenter && finalRole !== "renter") {
+      if (asRenter && !(await canRent(supabase, finalRole))) {
         await supabase.auth.signOut();
-        setError("Akun ini bukan akun penyewa. Pemilik, pengelola, dan admin masuk lewat halaman masuk biasa.");
+        setError("Akun ini tidak bisa dipakai menyewa. Pengelola dan admin masuk lewat halaman masuk biasa.");
         return;
       }
 
-      if (finalRole === "admin") {
-        redirectUrl = "/admin/dashboard";
-      } else if (finalRole === "renter") {
+      if (asRenter || finalRole === "renter") {
         redirectUrl = "/renter/dashboard";
+      } else if (finalRole === "admin") {
+        redirectUrl = "/admin/dashboard";
       }
 
       setAuthenticated(true);

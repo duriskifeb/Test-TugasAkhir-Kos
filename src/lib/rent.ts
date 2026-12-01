@@ -1,6 +1,8 @@
 // Aturan sewa yang dipakai halaman publik, form booking, dan layar pemilik.
 // Harga dan kode unik yang berlaku dihitung database (migrasi 20261201000000); di sini hanya untuk tampilan.
 
+import type { createClient } from "@/lib/supabase/client";
+
 export const rentPeriods = [
   { id: "harian", label: "Harian", unit: "hari", max: 30 },
   { id: "mingguan", label: "Mingguan", unit: "minggu", max: 12 },
@@ -64,3 +66,32 @@ export function billState(bill: { status: string; due_date: string; proof_path?:
 }
 
 export const complaintStatus: Record<string, string> = { pending: "Dilaporkan", open: "Dilaporkan", in_progress: "Diproses", resolved: "Selesai" };
+
+/** Boleh menyewa: akun penyewa dan pemilik kos, ditetapkan database (migrasi 20261210000000). Sebelum itu hanya penyewa. */
+export async function canRent(supabase: ReturnType<typeof createClient>, role: string | null | undefined) {
+  const { data, error } = await supabase.rpc("can_book");
+  return error ? role === "renter" : data === true;
+}
+
+/** Nomor yang dihubungi penyewa: pengelola kos itu, lalu nomor kos, lalu nomor pemilik (diatur database). Sebelum migrasi 20261204000000: nomor kos saja. */
+export async function kosContact(supabase: ReturnType<typeof createClient>, tenantId: string): Promise<string> {
+  const { data, error } = await supabase.rpc("kos_contact", { p_tenant_id: tenantId });
+  if (!error) return data ?? "";
+  const { data: features } = await supabase.from("page_sections").select("content").eq("tenant_id", tenantId).eq("section_type", "features").maybeSingle();
+  return (features?.content as { whatsappNumber?: string } | null)?.whatsappNumber ?? "";
+}
+
+/** Pesan WhatsApp setelah bukti booking diunggah. */
+export function bookingConfirmText(
+  kosName: string | null | undefined,
+  booking: { id: string; renter_name: string; room_name_snapshot: string | null; rent_period: string | null; rent_count: number | null; planned_check_in: string; amount_payable: number | null },
+) {
+  const period = rentPeriod(booking.rent_period);
+  return [
+    `Halo Admin ${kosName}, saya ${booking.renter_name}. Saya sudah transfer untuk booking ${booking.room_name_snapshot}.`,
+    `Sewa: ${period?.label}, ${booking.rent_count} ${period?.unit}, masuk ${tanggal(booking.planned_check_in)}`,
+    `Jumlah transfer: ${rupiah(Number(booking.amount_payable ?? 0))}`,
+    `Kode booking: ${bookingCode(booking.id)}`,
+    "Bukti sudah saya unggah. Mohon dicek dan disetujui, terima kasih.",
+  ].join("\n");
+}

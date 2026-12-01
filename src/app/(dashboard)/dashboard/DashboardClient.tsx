@@ -7,21 +7,19 @@ import {
   Home,
   UserPlus,
   AlertTriangle,
-  BedDouble,
 } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { OnboardingWizard } from "@/components/dashboard/OnboardingWizard";
-import { StatusLegend } from "@/components/ui/StatusTile";
+import { DashboardRoomMap, type DashboardRoom } from "./DashboardRoomMap";
 import Link from "next/link";
-
-const MAX_TILES = 72;
 
 export function DashboardClient({
   boardingHouse,
   userName,
   role = "tenant",
   metrics,
+  rooms = [],
 }: {
   boardingHouse: { id: string; status: string; name?: string } | null;
   userName: string;
@@ -34,6 +32,7 @@ export function DashboardClient({
     pendingBookings: number;
     newTenants: number;
   };
+  rooms?: DashboardRoom[];
 }) {
   const [isWizardOpen, setIsWizardOpen] = useState(false);
 
@@ -107,10 +106,6 @@ export function DashboardClient({
 
   const totalRooms = metrics?.totalRooms || 0;
   const availableRooms = metrics?.availableRooms || 0;
-  const occupiedRooms = Math.max(totalRooms - availableRooms, 0);
-  const shownTiles = Math.min(totalRooms, MAX_TILES);
-  // Ubin dibentuk dari angka kamar yang ada: terisi dulu, sisanya kosong.
-  const tiles = Array.from({ length: shownTiles }, (_, i) => (i < occupiedRooms ? "occupied" : "available"));
 
   return (
     <div className="mx-auto max-w-7xl p-5 sm:p-8">
@@ -215,41 +210,9 @@ export function DashboardClient({
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
         {/* Kolom kiri (2/3) */}
         <div className={`space-y-8 ${role === "staff" ? "lg:col-span-3" : "lg:col-span-2"}`}>
-          <section className="card p-6">
-            <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="font-display text-lg font-bold text-gray-900">Denah Hunian</h2>
-                <p className="mt-1 text-sm text-gray-600">Satu ubin mewakili satu kamar.</p>
-              </div>
-              <StatusLegend counts={{ occupied: occupiedRooms, available: availableRooms }} />
-            </div>
-
-            {shownTiles > 0 ? (
-              <>
-                <div className="grid grid-cols-6 gap-2 rounded-xl bg-gray-200 p-2 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-12">
-                  {tiles.map((status, i) => (
-                    <span key={i} aria-hidden className={`tile tile-${status}`} />
-                  ))}
-                </div>
-                {totalRooms > MAX_TILES && (
-                  <p className="mt-2 text-xs text-gray-600">
-                    Menampilkan {MAX_TILES} dari {totalRooms} kamar.
-                  </p>
-                )}
-                <p className="sr-only">
-                  {occupiedRooms} kamar terisi dan {availableRooms} kamar kosong dari {totalRooms} kamar.
-                </p>
-              </>
-            ) : (
-              <div className="rounded-xl border border-dashed border-gray-300 p-8 text-center">
-                <BedDouble className="mx-auto mb-3 size-8 text-gray-500" />
-                <p className="font-semibold text-gray-900">Belum ada kamar</p>
-                <p className="mt-1 text-sm text-gray-600">Tambahkan kamar pertama agar denah hunian muncul di sini.</p>
-                <Link href="/dashboard/rooms" className="btn btn-primary mt-4">
-                  Kelola Kamar
-                </Link>
-              </div>
-            )}
+          <section className="card min-w-0 p-6">
+            {/* key: pindah cabang mengosongkan pilihan dan susunan yang belum disimpan. */}
+            <DashboardRoomMap key={boardingHouse.id} rooms={rooms} tenantId={boardingHouse.id} canArrange={role !== "staff"} />
           </section>
         </div>
 

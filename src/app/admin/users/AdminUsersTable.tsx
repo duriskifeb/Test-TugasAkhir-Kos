@@ -4,16 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Ban, CheckCircle2, Filter, Menu, ShieldAlert } from "lucide-react";
 import { toggleSuspend } from "./actions";
 import { ConfirmStatusToggle } from "@/components/admin/ConfirmStatusToggle";
+import type { AccountRow } from "./accounts";
 
-type UserRow = {
-  id: string;
-  full_name: string | null;
-  email: string | null;
-  phone: string | null;
-  is_suspended: boolean | null;
-};
-
-type ColumnKey = "full_name" | "email" | "phone" | "is_suspended" | "actions";
+type ColumnKey = "full_name" | "email" | "phone" | "role" | "kos" | "is_suspended" | "actions";
 type SortDirection = "asc" | "desc";
 type AccountFilter = "all" | "active" | "suspended";
 
@@ -28,27 +21,33 @@ const columns: Column[] = [
   { key: "full_name", label: "Nama Lengkap" },
   { key: "email", label: "Email" },
   { key: "phone", label: "Telepon" },
+  { key: "role", label: "Peran" },
+  { key: "kos", label: "Kos" },
   { key: "is_suspended", label: "Status Akun" },
   { key: "actions", label: "Aksi" },
 ];
 
 const initialColumnWidths: ColumnWidths = {
-  full_name: 260,
-  email: 320,
-  phone: 200,
-  is_suspended: 220,
-  actions: 240,
+  full_name: 140,
+  email: 200,
+  phone: 130,
+  role: 130,
+  kos: 180,
+  is_suspended: 170,
+  actions: 130,
 };
 
 const minimumColumnWidths: ColumnWidths = {
-  full_name: 160,
-  email: 180,
-  phone: 140,
-  is_suspended: 170,
-  actions: 220,
+  full_name: 120,
+  email: 160,
+  phone: 120,
+  role: 120,
+  kos: 150,
+  is_suspended: 150,
+  actions: 120,
 };
 
-function getSortValue(user: UserRow, key: "full_name" | "email") {
+function getSortValue(user: AccountRow, key: "full_name" | "email") {
   return (user[key] ?? "").trim();
 }
 
@@ -57,7 +56,7 @@ export function AdminUsersTable({
   hasLoadError,
   searchQuery,
 }: {
-  users: UserRow[];
+  users: AccountRow[];
   hasLoadError: boolean;
   searchQuery: string;
 }) {
@@ -100,7 +99,7 @@ export function AdminUsersTable({
         accountFilter === "all" ||
         (accountFilter === "suspended" && user.is_suspended === true) ||
         (accountFilter === "active" && user.is_suspended !== true);
-      const searchableText = [user.full_name, user.email, user.phone]
+      const searchableText = [user.full_name, user.email, user.phone, user.kos]
         .filter(Boolean)
         .join(" ")
         .toLocaleLowerCase("id-ID");
@@ -182,7 +181,7 @@ export function AdminUsersTable({
       <th
         key={column.key}
         scope="col"
-        className="relative border border-gray-300 px-4 py-3 font-semibold first:pl-6 last:pr-6"
+        className="relative border border-gray-300 px-3 py-3 font-semibold"
       >
         <div className="flex items-center justify-between gap-2">
           <span className="whitespace-nowrap">{column.label}</span>
@@ -307,16 +306,26 @@ export function AdminUsersTable({
         {visibleUsers.length > 0 ? (
           visibleUsers.map((user) => (
             <tr
-              key={user.id}
+              key={user.key}
               className={`transition-colors hover:bg-gray-50 ${user.is_suspended ? "bg-red-50/30" : ""}`}
             >
-              <td className="break-words border border-gray-300 px-6 py-4 font-medium text-gray-900">
+              <td className="break-words border border-gray-300 px-3 py-4 font-medium text-gray-900">
                 {user.full_name || "Unknown"}
               </td>
-              <td className="break-all border border-gray-300 px-6 py-4">{user.email || "-"}</td>
-              <td className="break-words border border-gray-300 px-6 py-4">{user.phone || "-"}</td>
-              <td className="whitespace-nowrap border border-gray-300 px-6 py-4">
-                {user.is_suspended ? (
+              <td className="break-all border border-gray-300 px-3 py-4">{user.email || "-"}</td>
+              <td className="break-words border border-gray-300 px-3 py-4">{user.phone || "-"}</td>
+              <td className="border border-gray-300 px-3 py-4">
+                <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${user.role === "Pemilik Kos" ? "bg-primary-soft text-primary" : "bg-amber-50 text-amber-800"}`}>
+                  {user.role}
+                </span>
+              </td>
+              <td className="break-words border border-gray-300 px-3 py-4">{user.kos}</td>
+              <td className="whitespace-nowrap border border-gray-300 px-3 py-4">
+                {user.pending ? (
+                  <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
+                    Undangan menunggu
+                  </span>
+                ) : user.is_suspended ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700">
                     <Ban className="size-3.5" />
                     Suspended
@@ -328,7 +337,10 @@ export function AdminUsersTable({
                   </span>
                 )}
               </td>
-              <td className="whitespace-nowrap border border-gray-300 px-6 py-4 text-right">
+              <td className="whitespace-nowrap border border-gray-300 px-3 py-4 text-right">
+                {!user.id ? (
+                  <span className="text-xs text-gray-600">Belum punya akun</span>
+                ) : (
                 <ConfirmStatusToggle
                   action={toggleSuspend}
                   fields={{ id: user.id, is_suspended: user.is_suspended ? "true" : "false" }}
@@ -338,8 +350,10 @@ export function AdminUsersTable({
                   title={user.is_suspended ? `Pulihkan akun ${user.full_name ?? user.email ?? "pengguna ini"}?` : `Suspend akun ${user.full_name ?? user.email ?? "pengguna ini"}?`}
                   description={
                     user.is_suspended
-                      ? "Pemilik kos akan mendapat akses login kembali."
-                      : "Pemilik kos tidak bisa login sampai akun dipulihkan."
+                      ? "Akun bisa login lagi dan perannya kembali seperti semula."
+                      : user.role === "Pemilik Kos"
+                        ? "Akun tidak bisa login, halaman kosnya disembunyikan, dan tidak menerima booking baru. Data tidak dihapus."
+                        : "Akun tidak bisa login dan tidak dihubungi penyewa. Data tidak dihapus."
                   }
                   confirmLabel={user.is_suspended ? "Pulihkan Akun" : "Suspend"}
                   destructive={!user.is_suspended}
@@ -347,6 +361,7 @@ export function AdminUsersTable({
                   onIcon={<CheckCircle2 className="size-3.5" />}
                   offIcon={<ShieldAlert className="size-3.5" />}
                 />
+                )}
               </td>
             </tr>
           ))
@@ -356,7 +371,7 @@ export function AdminUsersTable({
               {hasLoadError
                 ? "Data akun tidak dapat dimuat."
                 : users.length === 0
-                  ? "Belum ada akun Pemilik Kos terdaftar."
+                  ? "Belum ada akun terdaftar."
                   : searchQuery.trim()
                     ? "Tidak ada data yang cocok dengan pencarian."
                     : accountFilter === "suspended"

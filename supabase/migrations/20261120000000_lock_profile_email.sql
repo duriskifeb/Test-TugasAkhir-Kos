@@ -27,5 +27,5 @@ $$;
 
 DROP TRIGGER IF EXISTS profiles_protect_email ON public.profiles;
 CREATE TRIGGER profiles_protect_email
-  BEFORE U  PDATE OF email ON public.profiles
+  BEFORE UPDATE OF email ON public.profiles
   FOR EACH ROW EXECUTE FUNCTION public.protect_profile_email();

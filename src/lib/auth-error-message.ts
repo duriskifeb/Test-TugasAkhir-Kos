@@ -1,3 +1,4 @@
+import { BLOCKED_MESSAGE } from "@/lib/suspension";
 type AuthErrorContext = "login" | "register" | "oauth";
 
 function getErrorDetails(error: unknown): {
@@ -18,6 +19,8 @@ function getErrorDetails(error: unknown): {
 export function getAuthErrorMessage(error: unknown, context: AuthErrorContext): string {
   const { code, status, message } = getErrorDetails(error);
   const detail = (message ?? "").toLowerCase();
+
+  if (code === "user_banned" || /banned/.test(detail)) return BLOCKED_MESSAGE;
 
   if (context === "oauth") {
     if (/provider is not enabled|unsupported provider/i.test(detail)) {

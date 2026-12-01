@@ -12,6 +12,7 @@ import {
   tenantTypeLabel,
   type TenantType,
 } from "@/lib/kos-options";
+import { facilityList as roomFacilityList, groupByType } from "@/lib/room-map";
 import { ConfirmStatusToggle } from "@/components/admin/ConfirmStatusToggle";
 import { setTenantStatus } from "../actions";
 import { ReturnForRevisionButton } from "../ReturnForRevisionButton";
@@ -80,7 +81,7 @@ export default async function AdminVerifikasiDetailPage({ params }: { params: Pr
   const [{ data: rooms }, { data: gallery }] = await Promise.all([
     supabase
       .from("rooms")
-      .select("id, name, price, room_type, tenant_type, size_length, size_width")
+      .select("id, name, price, room_type, tenant_type, size_length, size_width, facilities")
       .eq("boarding_house_id", id)
       .is("deleted_at", null)
       .order("name"),
@@ -113,7 +114,6 @@ export default async function AdminVerifikasiDetailPage({ params }: { params: Pr
     .map((i) => i?.url)
     .filter((u): u is string => typeof u === "string" && /^https?:\/\//.test(u));
   const types = [...new Set(roomList.map((r) => r.tenant_type).filter((t): t is TenantType => t === "putra" || t === "putri" || t === "campur"))];
-  const first = roomList[0];
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6 sm:p-8">
@@ -271,10 +271,26 @@ export default async function AdminVerifikasiDetailPage({ params }: { params: Pr
           <Row label="Jumlah kamar">{roomList.length}</Row>
           <Row label="Jenis penghuni">{types.length ? types.map((t) => tenantTypeLabel[t]).join(", ") : "-"}</Row>
           <Row label="Harga per bulan">{priceRange(roomList.map((r) => r.price))}</Row>
-          <Row label="Tipe dan ukuran">
-            {[first?.room_type, first?.size_length && first?.size_width ? formatSize(first.size_length, first.size_width) : null].filter(Boolean).join(", ") || "-"}
-          </Row>
         </dl>
+        <ul aria-label="Tipe kamar" className="mt-4 space-y-3">
+          {groupByType(roomList).map((list) => (
+            <li key={list[0].id} className="rounded-lg border border-gray-200 p-3 text-sm">
+              <p className="font-semibold text-gray-900">
+                {list[0].room_type || "Kamar"} · {list.length} kamar · {formatRupiah(Number(list[0].price))} per bulan
+              </p>
+              <p className="text-gray-700">
+                {[
+                  list[0].tenant_type && tenantTypeLabel[list[0].tenant_type as TenantType],
+                  list[0].size_length && list[0].size_width && formatSize(list[0].size_length, list[0].size_width),
+                  roomFacilityList(list[0].facilities).join(", "),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              <p className="break-words text-gray-600">Nomor: {list.map((room) => room.name).join(", ")}</p>
+            </li>
+          ))}
+        </ul>
       </Card>
 
       <Card title="Deskripsi">

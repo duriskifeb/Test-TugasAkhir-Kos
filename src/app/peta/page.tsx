@@ -49,9 +49,11 @@ export default async function PetaKosPage() {
   }
 
   // Sama seperti ABK: item tanpa koordinat dilewati, tidak digambar di peta.
+  // Kos yang akun pemiliknya disuspend admin tidak ditampilkan.
+  const { data: closed } = await supabase.rpc("closed_kos");
   const located = (tenants ?? []).filter(
     (tenant): tenant is TenantRow & { latitude: number; longitude: number } =>
-      typeof tenant.latitude === "number" && typeof tenant.longitude === "number",
+      !closed?.includes(tenant.id) && typeof tenant.latitude === "number" && typeof tenant.longitude === "number",
   );
 
   let rooms: RoomRow[] = [];

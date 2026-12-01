@@ -1,9 +1,9 @@
 import {
   defaultRules,
+  facilityGroups,
   highlightsFrom,
-  missingRequiredGroups,
   parseFacilities,
-  roomFacilities,
+  roomGroupIds,
   SKU_DOCUMENT_MAX_BYTES,
   SKU_DOCUMENT_MIME_TYPES,
   type Facilities,
@@ -12,6 +12,21 @@ import {
   type Rules,
   type TenantType,
 } from "@/lib/kos-options";
+import { parseRoomNames } from "@/lib/room-map";
+
+export type RoomTypeForm = {
+  type: string;
+  tenantType: TenantType | null;
+  sizeLength: number;
+  sizeWidth: number;
+  /** Hanya angka, tanpa pemisah ribuan. */
+  price: string;
+  facilities: string[];
+  /** Nomor kamar seperti diketik, misalnya "101-110, 201". */
+  rooms: string;
+};
+
+export const emptyRoomType: RoomTypeForm = { type: "", tenantType: null, sizeLength: 3, sizeWidth: 3, price: "", facilities: [], rooms: "" };
 
 export type WizardForm = {
   name: string;
@@ -29,13 +44,7 @@ export type WizardForm = {
   locationAccuracy: number | null;
   /** Pemilik wajib memastikan sendiri bahwa pin berada di bangunan kos. */
   locationConfirmed: boolean;
-  roomType: string;
-  tenantType: TenantType | null;
-  sizeLength: number;
-  sizeWidth: number;
-  count: number;
-  /** Hanya angka, tanpa pemisah ribuan. */
-  price: string;
+  roomTypes: RoomTypeForm[];
   photos: Record<PhotoCategoryId, File[]>;
   existingPhotos: string[];
   facilities: Facilities;
@@ -59,12 +68,7 @@ export const initialForm: WizardForm = {
   locationSource: null,
   locationAccuracy: null,
   locationConfirmed: false,
-  roomType: "",
-  tenantType: null,
-  sizeLength: 3,
-  sizeWidth: 3,
-  count: 1,
-  price: "",
+  roomTypes: [emptyRoomType],
   photos: { building: [], common: [], street: [] },
   existingPhotos: [],
   facilities: {},
@@ -73,8 +77,24 @@ export const initialForm: WizardForm = {
   agree: false,
 };
 
+export const roomCount = (roomTypes: RoomTypeForm[]) => roomTypes.reduce((total, t) => total + parseRoomNames(t.rooms).names.length, 0);
+
+/** Fasilitas kos yang disimpan: pilihan bersama ditambah gabungan fasilitas kamar semua tipe. */
+export function allFacilities(form: WizardForm): Facilities {
+  const merged: Facilities = { ...form.facilities };
+  for (const group of facilityGroups.filter((g) => roomGroupIds.includes(g.id))) {
+    const picked = group.items.filter((item) => form.roomTypes.some((t) => t.facilities.includes(item)));
+    // "Tanpa Kasur" tidak ditulis bila ada tipe lain yang memakai kasur.
+    const kept = picked.filter((item) => !(item.startsWith("Tanpa ") && picked.includes(item.slice(6))));
+    if (kept.length) merged[group.id] = kept;
+    else delete merged[group.id];
+  }
+  return parseFacilities(merged);
+}
+
 /** Menyusun muatan untuk fungsi database dari isian wizard dan alamat foto yang sudah diunggah. */
 export function buildPayload(form: WizardForm, photoUrls: string[], skuDocumentPath: string): KosPayload {
+  const facilities = allFacilities(form);
   return {
     name: form.name.trim(),
     subdomain: form.subdomain,
@@ -86,20 +106,42 @@ export function buildPayload(form: WizardForm, photoUrls: string[], skuDocumentP
     location_source: form.locationSource,
     location_accuracy: form.locationAccuracy,
     description: form.description.trim(),
-    facilities: parseFacilities(form.facilities),
+    facilities,
     rules: form.rules,
-    highlights: highlightsFrom(form.facilities),
-    room_facilities: roomFacilities(form.facilities),
+    highlights: highlightsFrom(facilities),
     photos: photoUrls,
-    room: {
-      type: form.roomType.trim(),
-      tenant_type: form.tenantType as TenantType,
-      size_length: form.sizeLength,
-      size_width: form.sizeWidth,
-      count: form.count,
-      price: Number(form.price),
-    },
+    room_types: form.roomTypes.map((t) => ({
+      type: t.type.trim(),
+      tenant_type: t.tenantType as TenantType,
+      size_length: t.sizeLength,
+      size_width: t.sizeWidth,
+      price: Number(t.price),
+      facilities: t.facilities,
+      names: parseRoomNames(t.rooms).names,
+    })),
   };
+}
+
+/** Masalah pertama pada daftar tipe kamar, atau null bila sudah lengkap. */
+export function roomTypesProblem(roomTypes: RoomTypeForm[]): string | null {
+  const required = facilityGroups.filter((g) => g.required);
+  const seen = new Set<string>();
+
+  for (const [i, t] of roomTypes.entries()) {
+    const label = `Tipe ${i + 1}${t.type.trim() ? ` (${t.type.trim()})` : ""}`;
+    if (roomTypes.length > 1 && !t.type.trim()) return `${label}: isi nama tipe supaya bisa dibedakan.`;
+    if (!t.tenantType) return `${label}: pilih tipe penyewa yang diperbolehkan.`;
+    if (!(Number(t.price) > 0)) return `${label}: isi harga sewa per bulan.`;
+    const missing = required.filter((g) => !g.items.some((item) => t.facilities.includes(item)));
+    if (missing.length) return `${label}: pilih fasilitas ${missing.map((g) => g.title).join(" dan ")}.`;
+    const { names, error } = parseRoomNames(t.rooms);
+    if (error) return `${label}: ${error}`;
+    const taken = names.find((name) => seen.has(name.toLowerCase()));
+    if (taken) return `${label}: nomor ${taken} sudah dipakai tipe lain.`;
+    names.forEach((name) => seen.add(name.toLowerCase()));
+  }
+
+  return seen.size > 100 ? `Total ${seen.size} kamar. Paling banyak 100 saat pendaftaran; sisanya ditambah setelah kos diverifikasi.` : null;
 }
 
 export type Errors = Partial<Record<string, string>>;
@@ -139,17 +181,11 @@ export function validateStep(form: WizardForm, step: number): Errors {
   }
 
   if (step === 1) {
-    if (!form.tenantType) errors.tenantType = "Pilih tipe penyewa yang diperbolehkan.";
-    if (!Number.isInteger(form.count) || form.count < 1 || form.count > 100) {
-      errors.count = "Jumlah kamar harus antara 1 dan 100.";
-    }
-    if (!(Number(form.price) > 0)) errors.price = "Harga sewa per bulan wajib diisi.";
-    if (form.roomType.length > 40) errors.roomType = "Nama tipe kamar maksimal 40 karakter.";
+    const problem = roomTypesProblem(form.roomTypes);
+    if (problem) errors.roomTypes = problem;
   }
 
   if (step === 2) {
-    const missing = missingRequiredGroups(form.facilities);
-    if (missing.length) errors.facilities = `Lengkapi fasilitas dasar: ${missing.join(", ")}.`;
     if (form.description.length > 1500) errors.description = "Deskripsi maksimal 1500 karakter.";
     if (!form.agree) errors.agree = "Anda perlu menyetujui Kebijakan Privasi untuk melanjutkan.";
   }

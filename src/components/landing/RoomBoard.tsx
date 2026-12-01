@@ -4,14 +4,14 @@ import { Clock, DoorClosed, DoorOpen, Wrench, type LucideIcon } from "lucide-rea
 import { tileStatusLabel, type TileStatus } from "@/components/ui/StatusTile";
 import { selectRoom, useRooms } from "./rooms";
 
-const statusIcon: Record<TileStatus, LucideIcon> = {
+export const statusIcon: Record<TileStatus, LucideIcon> = {
   available: DoorOpen,
   occupied: DoorClosed,
   repair: Wrench,
   pending: Clock,
 };
 
-const statusClass: Record<TileStatus, string> = {
+export const statusClass: Record<TileStatus, string> = {
   available: "border-gray-300 bg-white text-gray-700 hover:border-gray-400",
   occupied: "border-primary bg-primary text-white hover:bg-primary-hover",
   repair: "border-brand bg-brand-soft text-gray-900 hover:brightness-95",
@@ -28,13 +28,13 @@ export function StatusBadge({ status }: { status: TileStatus }) {
   );
 }
 
-export function RoomLegend() {
+export function RoomLegend({ labels = tileStatusLabel }: { labels?: Record<TileStatus, string> }) {
   return (
     <ul className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-gray-600">
       {(Object.keys(tileStatusLabel) as TileStatus[]).map((status) => (
         <li key={status} className="flex items-center gap-2">
           <StatusBadge status={status} />
-          {tileStatusLabel[status]}
+          {labels[status]}
         </li>
       ))}
     </ul>

@@ -2,6 +2,8 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { getAuthErrorMessage } from "@/lib/auth-error-message";
+import { canRent } from "@/lib/rent";
+import { BLOCKED_MESSAGE } from "@/lib/suspension";
 
 type Failure = { error: string };
 
@@ -15,7 +17,7 @@ function databaseError(error: { code?: string; message: string }): Failure {
   return { error: "Pemesanan gagal diproses. Silakan coba lagi." };
 }
 
-/** Langkah 1: siapkan akun penyewa, lalu buat booking. Harga dan kode unik ditentukan database. */
+/** Langkah 1: siapkan akun, lalu buat booking. Harga dan kode unik ditentukan database. */
 export async function startBooking(formData: FormData): Promise<Failure | { bookingId: string }> {
   const supabase = await createClient();
   const text = (name: string) => String(formData.get(name) ?? "").trim();
@@ -25,29 +27,33 @@ export async function startBooking(formData: FormData): Promise<Failure | { book
   let {
     data: { user },
   } = await supabase.auth.getUser();
-  // Hanya sesi yang dibuat di sini yang boleh diakhiri bila ternyata bukan akun penyewa.
+  // Hanya sesi yang dibuat di sini yang boleh diakhiri bila ternyata akunnya tidak boleh menyewa.
   let signedInHere = false;
 
   if (!user) {
     const email = text("email").toLowerCase();
     const password = String(formData.get("password") ?? "");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Alamat email tidak sesuai." };
-    if (password.length < 8) return { error: "Kata sandi minimal 8 karakter." };
+    if (password.length < 6) return { error: "Kata sandi minimal 8 karakter." };
 
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { full_name: fullName, phone, role: "renter" } },
-    });
-
-    if (error) {
-      const exists = error.code === "user_already_exists" || error.code === "email_exists" || /already (been )?registered/i.test(error.message);
-      if (!exists) return { error: getAuthErrorMessage(error, "register") };
-      // Email sudah punya akun: boleh menyewa lagi dengan kata sandi akun itu.
-      const signIn = await supabase.auth.signInWithPassword({ email, password });
-      if (signIn.error) return { error: "Email ini sudah punya akun. Masukkan kata sandi akun tersebut, atau pakai email lain." };
-      user = signIn.data.user;
+    // Akun yang sudah ada (penyewa lama atau pemilik kos) cukup masuk; sandi akun pemilik boleh 6 karakter.
+    const existing = await supabase.auth.signInWithPassword({ email, password });
+    if (existing.data.user) {
+      user = existing.data.user;
+    } else if (existing.error?.code === "user_banned") {
+      return { error: BLOCKED_MESSAGE };
     } else {
+      if (password.length < 8) return { error: "Kata sandi akun baru minimal 8 karakter. Sudah punya akun? Periksa lagi kata sandinya." };
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: fullName, phone, role: "renter" } },
+      });
+      if (error) {
+        const exists = error.code === "user_already_exists" || error.code === "email_exists" || /already (been )?registered/i.test(error.message);
+        if (exists) return { error: "Email ini sudah punya akun. Masukkan kata sandi akun tersebut, atau pakai email lain." };
+        return { error: getAuthErrorMessage(error, "register") };
+      }
       if (!data.session) return { error: "Akun dibuat. Konfirmasi email Anda terlebih dahulu, lalu ulangi pemesanan." };
       user = data.user;
     }
@@ -55,10 +61,14 @@ export async function startBooking(formData: FormData): Promise<Failure | { book
   }
   if (!user) return { error: "Gagal menyiapkan akun. Silakan coba lagi." };
 
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  if (profile?.role !== "renter") {
+  const { data: profile } = await supabase.from("profiles").select("role, is_suspended").eq("id", user.id).single();
+  if (profile?.is_suspended) {
+    await supabase.auth.signOut();
+    return { error: BLOCKED_MESSAGE };
+  }
+  if (!(await canRent(supabase, profile?.role))) {
     if (signedInHere) await supabase.auth.signOut();
-    return { error: "Email ini terdaftar sebagai pemilik, pengelola, atau admin. Gunakan email lain untuk menyewa." };
+    return { error: "Email ini terdaftar sebagai pengelola atau admin. Gunakan email lain untuk menyewa." };
   }
 
   const { data: bookingId, error } = await supabase.rpc("create_booking", {
@@ -69,7 +79,11 @@ export async function startBooking(formData: FormData): Promise<Failure | { book
     p_name: fullName,
     p_phone: phone,
   });
-  if (error || !bookingId) return databaseError(error ?? { message: "tanpa id booking" });
+  if (error || !bookingId) {
+    // Akun yang baru masuk di form ini tetapi ditolak database tidak dibiarkan tetap masuk.
+    if (signedInHere && error?.code === "42501") await supabase.auth.signOut();
+    return databaseError(error ?? { message: "tanpa id booking" });
+  }
   return { bookingId };
 }
 

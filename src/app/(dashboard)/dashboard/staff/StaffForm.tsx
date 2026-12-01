@@ -70,6 +70,18 @@ export function StaffForm({ tenants }: { tenants: { id: string; name: string }[]
             />
           </div>
           <div className="md:col-span-2">
+            <label htmlFor="staff-phone" className="block text-sm font-bold text-gray-700 mb-2">Nomor WhatsApp Pengelola</label>
+            <input
+              id="staff-phone"
+              type="tel"
+              name="phone"
+              pattern="[0-9+\(\) \-]{8,20}"
+              placeholder="081234567890"
+              className="field"
+            />
+            <p className="text-xs text-gray-500 mt-2">Penyewa mengirim konfirmasi pembayaran ke nomor ini. Bisa diisi belakangan.</p>
+          </div>
+          <div className="md:col-span-2">
             <label className="block text-sm font-bold text-gray-700 mb-2">Pilih Cabang Kos</label>
             <select
               name="tenant_id"
