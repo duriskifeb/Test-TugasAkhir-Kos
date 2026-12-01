@@ -158,7 +158,7 @@ export default function LandingPage() {
               <h1 className="max-w-3xl font-display text-[clamp(3.5rem,8vw,7rem)] font-extrabold leading-[0.88] tracking-[-0.065em] text-white">
                 Atur Website
                 <br />
-                Tititmu Sendiri
+                Kosmu Sendiri
               </h1>
               <p className="mt-6 max-w-lg text-base leading-relaxed text-white/90 sm:text-lg">
                 Atur properti, kamar, penyewa, dan tagihan dalam satu tempat. Bagikan website kos Anda sendiri dengan mudah.
