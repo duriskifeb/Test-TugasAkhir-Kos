@@ -22,7 +22,7 @@ export type RoomTypeForm = {
   /** Hanya angka, tanpa pemisah ribuan. */
   price: string;
   facilities: string[];
-  /** Nomor kamar seperti diketik, misalnya "101-110, 201". */
+  /** Daftar nomor kamar dipisah koma, misalnya "101, 102, 201". */
   rooms: string;
 };
 

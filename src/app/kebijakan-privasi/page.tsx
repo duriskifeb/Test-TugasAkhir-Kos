@@ -15,6 +15,14 @@ const sections: { heading: string; body: string[] }[] = [
       "Saat mendaftar: nama lengkap, nomor telepon, email, kata sandi, dan peran akun (pemilik kos atau penyewa).",
       "Dari pemilik dan pengelola kos: data properti dan kamar, data penghuni (nama, nomor WhatsApp, tanggal check-in), tagihan, dan keluhan perawatan.",
       "Dari calon penyewa yang memesan kamar: data diri dan tanggal mulai menghuni yang diisi pada formulir booking.",
+      "Berkas dan lokasi: foto kos, bukti Surat Keterangan Usaha, alamat dan titik lokasi kos dari pemilik, serta bukti bayar yang diunggah penyewa.",
+    ],
+  },
+  {
+    heading: "Masuk dengan Google",
+    body: [
+      "Saat Anda masuk dengan Google, Build Kos menerima nama, alamat email, dan foto profil akun Google Anda. Nama dan email dipakai untuk membuat akun dan memasukkan Anda ke aplikasi.",
+      "Build Kos tidak membaca Gmail, Drive, kontak, atau kalender Anda. Data dari Google tidak dijual dan tidak dipakai untuk iklan.",
     ],
   },
   {
@@ -28,6 +36,7 @@ const sections: { heading: string; body: string[] }[] = [
     body: [
       "Data setiap kos dipisahkan. Pemilik dan pengelola hanya mengakses data kos mereka sendiri.",
       "Admin platform dapat melihat data pengguna untuk keperluan verifikasi dan penanganan akun.",
+      "Halaman kos dan peta kos terbuka untuk siapa saja: nama kos, alamat, titik lokasi, foto, daftar kamar, dan harganya.",
     ],
   },
   {
@@ -58,9 +67,8 @@ export default function PrivacyPolicyPage() {
           Kebijakan Privasi
         </h1>
 
-        <p role="note" className="mt-6 max-w-md rounded-lg bg-brand-soft p-4 text-sm text-gray-900">
-          Draf. Halaman ini meringkas data yang digunakan aplikasi dan belum ditinjau oleh pemilik proyek. Isinya
-          dapat berubah.
+        <p className="mt-4 max-w-xl text-gray-700">
+          Halaman ini menjelaskan data yang dikumpulkan Build Kos dan untuk apa data itu dipakai.
         </p>
 
         <div className="mt-10 space-y-8">

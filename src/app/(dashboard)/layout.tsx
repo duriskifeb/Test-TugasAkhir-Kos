@@ -20,7 +20,7 @@ export default async function DashboardLayout({
   }
 
   // Profil dan undangan staf hanya bergantung pada user, jadi diambil bersamaan.
-  const [{ data: profile }, { data: staffData }] = await Promise.all([
+  const [{ data: profile }, { data: staffData }, { count: ownBookings }] = await Promise.all([
     supabase
       .from("profiles")
       .select("role")
@@ -33,7 +33,10 @@ export default async function DashboardLayout({
       .eq("status", "active")
       .limit(1)
       .maybeSingle(),
+    // Akun yang pernah memesan kamar mendapat menu "Sewa Saya".
+    supabase.from("bookings").select("id", { count: "exact", head: true }).eq("user_id", user.id),
   ]);
+  const hasRentals = (ownBookings ?? 0) > 0;
 
   if (profile?.role === "admin") {
     redirect("/admin/dashboard");
@@ -106,7 +109,7 @@ export default async function DashboardLayout({
   return (
     <div className="app-shell min-h-dvh bg-white font-sans text-gray-900">
       <div className="fixed inset-y-0 left-0 z-30 hidden w-56 md:block">
-        <Sidebar hasBoardingHouse={hasBoardingHouse} isRevoked={hasRevokedTenant} role={role} />
+        <Sidebar hasBoardingHouse={hasBoardingHouse} isRevoked={hasRevokedTenant} role={role} hasRentals={hasRentals} />
       </div>
       <div className="flex min-h-dvh min-w-0 flex-col md:ml-56">
         <Topbar
@@ -115,7 +118,7 @@ export default async function DashboardLayout({
           role={role}
           isRevoked={hasRevokedTenant}
         />
-        <MobileNav hasBoardingHouse={hasBoardingHouse} isRevoked={hasRevokedTenant} role={role} />
+        <MobileNav hasBoardingHouse={hasBoardingHouse} isRevoked={hasRevokedTenant} role={role} hasRentals={hasRentals} />
         <DashboardGate
           role={role}
           boardingHouse={boardingHouse ?? null}

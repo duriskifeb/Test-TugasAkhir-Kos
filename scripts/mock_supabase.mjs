@@ -334,10 +334,10 @@ function createBooking(a, user) {
   if (!room || db.tenants.find((t) => t.id === room.boarding_house_id)?.status !== "VERIFIED") stop("Kamar tidak ditemukan.");
   if (!contactSource(room.boarding_house_id)) stop("Kos ini belum bisa menerima booking karena nomor WhatsApp belum diisi.");
   if (room.status !== "available") stop("Kamar ini sudah terisi atau sedang diperbaiki.");
+  // Seperti migrasi 20261214000000: boleh beberapa kamar; draf diganti hanya untuk kamar yang sama.
+  const mine = (b) => b.user_id === user.id && b.room_id === room.id && b.status === "pending";
+  if (db.bookings.some((b) => mine(b) && b.proof_path)) stop("Anda sudah mengirim bukti untuk kamar ini. Tunggu verifikasi pengelola.");
   if (heldRooms(room.boarding_house_id).includes(room.id)) stop("Kamar ini sudah dibooking orang lain.");
-  const mine = (b) => b.user_id === user.id && b.boarding_house_id === room.boarding_house_id && b.status === "pending";
-  if (db.renters.some((r) => r.user_id === user.id && r.tenant_id === room.boarding_house_id && r.status === "active")) stop("Anda masih menyewa kamar di kos ini.");
-  if (db.bookings.some((b) => mine(b) && b.proof_path)) stop("Anda sudah punya booking di kos ini yang menunggu verifikasi.");
   db.bookings = db.bookings.filter((b) => !(mine(b) && !b.proof_path));
   const price = periodPrice(room, a.p_period);
   const due = a.p_period === "harian" || a.p_period === "mingguan" ? price * a.p_count : price;

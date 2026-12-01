@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { RupiahInput } from "@/components/ui/RupiahInput";
 import { facilityGroups, formatSize, quickSizes, roomGroupIds, sizeOptions, tenantTypeLabel, type FacilityGroup, type TenantType } from "@/lib/kos-options";
@@ -17,6 +18,122 @@ function toggled(list: string[], group: FacilityGroup, item: string): string[] {
   return [...list.filter((f) => f !== opposite), item];
 }
 
+/** Nomor kamar ditambahkan ke daftar lewat tombol; nilainya tetap teks dipisah koma yang dibaca parseRoomNames. */
+function RoomNumbers({ id, value, onChange }: { id: string; value: string; onChange: (rooms: string) => void }) {
+  const [draft, setDraft] = useState("");
+  const [range, setRange] = useState({ from: "", to: "" });
+  const [error, setError] = useState("");
+  const names = value.trim() ? parseRoomNames(value).names : [];
+
+  const add = (text: string) => {
+    const next = parseRoomNames(value.trim() ? `${value}, ${text}` : text);
+    setError(next.error ?? "");
+    if (!next.error) onChange(next.names.join(", "));
+    return !next.error;
+  };
+  const addOne = () => {
+    if (draft.trim() && add(draft)) setDraft("");
+  };
+  const addRange = () => {
+    const text = `${range.from.trim()}-${range.to.trim()}`;
+    const made = parseRoomNames(text);
+    if (made.error || made.names.length < 2) setError(made.error ?? "Isi dari nomor kecil ke besar, misalnya 101 sampai 120.");
+    else if (add(text)) setRange({ from: "", to: "" });
+  };
+  const onEnter = (action: () => void) => (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    action();
+  };
+
+  return (
+    <Field id={id} label="Nomor Kamar" hint="Tulis satu nomor atau nama seperti di pintu kamar, lalu tekan Tambah kamar.">
+      <div className="flex gap-2">
+        {/* onBlur: nomor yang sudah diketik tidak hilang bila pemilik langsung menekan Lanjut. */}
+        <input
+          id={id}
+          type="text"
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setError("");
+          }}
+          onKeyDown={onEnter(addOne)}
+          onBlur={addOne}
+          placeholder="Contoh: 101"
+          aria-describedby={`${id}-hint`}
+          autoComplete="off"
+          className="field min-w-0 flex-1"
+        />
+        <button type="button" onClick={addOne} className="btn btn-secondary shrink-0">
+          <Plus className="size-4" aria-hidden />
+          Tambah kamar
+        </button>
+      </div>
+      {error && <p role="alert" className="mt-1.5 text-sm font-semibold text-red-700">{error}</p>}
+
+      <div aria-live="polite" className="mt-3 flex min-h-9 flex-wrap items-center gap-2">
+        {names.length === 0 ? (
+          <p className="text-sm text-gray-600">Belum ada kamar di daftar.</p>
+        ) : (
+          <>
+            <p className="text-sm font-semibold text-primary">{names.length} kamar:</p>
+            <ul aria-label="Daftar nomor kamar" className="contents">
+              {names.map((name) => (
+                <li key={name}>
+                  <button
+                    type="button"
+                    aria-label={`Hapus kamar ${name}`}
+                    onClick={() => {
+                      setError("");
+                      onChange(names.filter((other) => other !== name).join(", "));
+                    }}
+                    className="flex h-9 items-center gap-2 rounded-lg border border-primary bg-primary-soft px-3 text-sm font-medium text-primary"
+                  >
+                    {name}
+                    <span aria-hidden>&times;</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {names.length > 1 && (
+              <button type="button" onClick={() => onChange("")} className="text-sm font-semibold text-red-700 hover:underline">
+                Hapus semua
+              </button>
+            )}
+          </>
+        )}
+      </div>
+
+      <details className="mt-3 rounded-lg border border-gray-200 p-3">
+        <summary className="cursor-pointer text-sm font-semibold text-primary">Banyak kamar berurutan? Tambah sekaligus</summary>
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          {(["from", "to"] as const).map((key) => (
+            <label key={key} className="min-w-0 flex-1 basis-24 text-xs font-medium text-gray-700">
+              {key === "from" ? "Dari nomor" : "Sampai nomor"}
+              <input
+                type="text"
+                value={range[key]}
+                onChange={(e) => {
+                  setRange({ ...range, [key]: e.target.value });
+                  setError("");
+                }}
+                onKeyDown={onEnter(addRange)}
+                placeholder={key === "from" ? "101" : "110"}
+                autoComplete="off"
+                className="field mt-1"
+              />
+            </label>
+          ))}
+          <button type="button" onClick={addRange} disabled={!range.from.trim() || !range.to.trim()} className="btn btn-secondary">
+            Tambah berurutan
+          </button>
+        </div>
+      </details>
+    </Field>
+  );
+}
+
 function RoomTypeFields({
   index,
   value,
@@ -30,7 +147,6 @@ function RoomTypeFields({
   onChange: (patch: Partial<RoomTypeForm>) => void;
   onRemove: () => void;
 }) {
-  const parsed = value.rooms.trim() ? parseRoomNames(value.rooms) : null;
   const facilityChoices = (group: FacilityGroup) => (
     <Group key={group.id} legend={group.title} optional={!group.required}>
       <div className="flex flex-wrap gap-2">
@@ -78,25 +194,7 @@ function RoomTypeFields({
         <RupiahInput id={`ob-price-${index}`} value={value.price} onChange={(price) => onChange({ price })} placeholder="1.500.000" className="sm:max-w-xs" />
       </Field>
 
-      <Field
-        id={`ob-rooms-${index}`}
-        label="Nomor Kamar"
-        hint="Tulis seperti di pintu kamar, pisahkan dengan koma. Banyak kamar bisa pakai rentang, misalnya 101-120 atau A1-A5."
-      >
-        <textarea
-          id={`ob-rooms-${index}`}
-          rows={2}
-          value={value.rooms}
-          onChange={(e) => onChange({ rooms: e.target.value })}
-          placeholder="101, 102, 103 atau 101-120"
-          className="field resize-y"
-        />
-        {parsed && (
-          <p aria-live="polite" className={`mt-1 text-sm font-semibold ${parsed.error ? "text-red-700" : "text-primary"}`}>
-            {parsed.error ?? `${parsed.names.length} kamar: ${parsed.names.slice(0, 8).join(", ")}${parsed.names.length > 8 ? ", …" : ""}`}
-          </p>
-        )}
-      </Field>
+      <RoomNumbers id={`ob-rooms-${index}`} value={value.rooms} onChange={(rooms) => onChange({ rooms })} />
 
       <Group legend="Tipe Penyewa yang Diperbolehkan" hint="Campur berarti kamar dapat disewa oleh putra maupun putri.">
         <div className="grid grid-cols-3 gap-2">

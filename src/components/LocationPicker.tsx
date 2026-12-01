@@ -11,10 +11,7 @@ import {
   Loader2,
   LocateFixed,
   Search,
-  Smartphone,
-  X,
 } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
 import { Circle, MapContainer, Marker, useMap, useMapEvents } from "react-leaflet";
 import {
   haversineMeters,
@@ -25,18 +22,14 @@ import {
   type SearchResult,
 } from "@/lib/geocode";
 import { parseMapInput } from "@/lib/parse-map-input";
-import {
-  createLocationHandoff,
-  pollLocationHandoff,
-} from "@/app/(dashboard)/dashboard/location-handoff/actions";
 
 export type PickedLocation = {
   lat: number;
   lng: number;
   street: string;
   region: string;
-  /** Asal titik: pencarian, GPS, pin manual, link Maps, atau GPS dari HP. */
-  source: "search" | "gps" | "manual_pin" | "maps_link" | "phone_gps";
+  /** Asal titik: pencarian, GPS, pin manual, atau link Maps. */
+  source: "search" | "gps" | "manual_pin" | "maps_link";
   accuracy: number | null;
 };
 
@@ -54,8 +47,6 @@ const REVERSE_MIN_INTERVAL_MS = 1000;
 const ADDRESS_DEBOUNCE_MS = 800;
 const PHOTON_MIN_INTERVAL_MS = 1000;
 const ADDRESS_DISTANCE_LIMIT_METERS = 500;
-const HANDOFF_POLL_MS = 3000;
-const HANDOFF_MAX_MS = 10 * 60 * 1000;
 const MAP_LINK_FAILURE = "Tempel link panjang atau ketik koordinatnya.";
 const LISTBOX_ID = "location-picker-suggestions";
 const pinHtml =
@@ -174,11 +165,6 @@ export function LocationPicker({
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkMessage, setLinkMessage] = useState<string | null>(null);
   const [addressCheck, setAddressCheck] = useState<{ key: string; far: boolean } | null>(null);
-  const [handoff, setHandoff] = useState<{ token: string; origin: string } | null>(null);
-  const [handoffBusy, setHandoffBusy] = useState(false);
-  const [handoffError, setHandoffError] = useState<string | null>(null);
-  const handoffInterval = useRef<ReturnType<typeof setInterval> | null>(null);
-  const handoffPolling = useRef(false);
   const addressCache = useRef(new Map<string, { lat: number; lng: number }>());
   const lastAddressRequestAt = useRef(0);
 
@@ -203,7 +189,6 @@ export function LocationPicker({
   useEffect(() => {
     return () => {
       if (reverseTimer.current) clearTimeout(reverseTimer.current);
-      if (handoffInterval.current !== null) clearInterval(handoffInterval.current);
     };
   }, []);
 
@@ -313,75 +298,6 @@ export function LocationPicker({
       setLinkMessage(MAP_LINK_FAILURE);
     } finally {
       setLinkBusy(false);
-    }
-  }
-
-  function stopHandoffPolling() {
-    if (handoffInterval.current !== null) {
-      clearInterval(handoffInterval.current);
-      handoffInterval.current = null;
-    }
-    handoffPolling.current = false;
-  }
-
-  function closeHandoff() {
-    stopHandoffPolling();
-    setHandoff(null);
-    setHandoffError(null);
-    setHandoffBusy(false);
-  }
-
-  async function startHandoff() {
-    if (handoffBusy || handoff) return;
-    setHandoffBusy(true);
-    try {
-      const { token } = await createLocationHandoff();
-      // origin dibaca saat klik, bukan saat render, agar aman di server.
-      setHandoff({ token, origin: window.location.origin });
-      setHandoffError(null);
-      setHandoffBusy(false);
-
-      const deadline = Date.now() + HANDOFF_MAX_MS;
-      stopHandoffPolling();
-      handoffInterval.current = setInterval(async () => {
-        if (handoffPolling.current) return;
-        if (Date.now() >= deadline) {
-          stopHandoffPolling();
-          setHandoffError("Waktu handoff habis. Tutup dan buat QR baru.");
-          return;
-        }
-
-        handoffPolling.current = true;
-        try {
-          const result = await pollLocationHandoff(token);
-          if (result.status === "ready") {
-            stopHandoffPolling();
-            placePin(result.lat, result.lng, "phone_gps", result.accuracy);
-            notify("Lokasi dari HP berhasil dipasang. Periksa kembali pin Anda.");
-            setHandoff(null);
-            setHandoffError(null);
-          } else if (result.status === "expired") {
-            stopHandoffPolling();
-            setHandoffError("Tautan QR sudah kedaluwarsa. Tutup dan buat QR baru.");
-          } else if (result.status === "used") {
-            stopHandoffPolling();
-            setHandoffError("Tautan QR sudah dipakai. Tutup dan buat QR baru.");
-          } else if (result.status === "invalid") {
-            stopHandoffPolling();
-            setHandoffError("Tautan QR tidak valid. Tutup dan buat QR baru.");
-          }
-        } catch {
-          // Gangguan jaringan sementara tidak membatalkan polling.
-        } finally {
-          handoffPolling.current = false;
-        }
-      }, HANDOFF_POLL_MS);
-    } catch (error) {
-      setHandoffBusy(false);
-      notify(
-        error instanceof Error ? error.message : "Gagal membuat QR lokasi. Coba lagi.",
-        "warning",
-      );
     }
   }
 
@@ -754,15 +670,6 @@ export function LocationPicker({
             {linkMessage}
           </p>
         )}
-        <button
-          type="button"
-          onClick={startHandoff}
-          disabled={handoffBusy || !!handoff}
-          className="btn btn-secondary mt-2 w-full justify-center"
-        >
-          {handoffBusy ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Smartphone aria-hidden className="size-4" />}
-          Ambil lokasi dari HP
-        </button>
       </div>
 
       <div className="relative isolate h-64 w-full bg-gray-100 sm:h-72">
@@ -881,56 +788,6 @@ export function LocationPicker({
         <p>Peta © kontributor OpenStreetMap; pencarian oleh Photon; citra satelit oleh Esri; alamat oleh Nominatim.</p>
       </div>
 
-      {handoff && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Ambil lokasi dari HP"
-          className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <h3 className="text-lg font-bold text-gray-900">Ambil lokasi dari HP</h3>
-              <button
-                type="button"
-                onClick={closeHandoff}
-                aria-label="Tutup QR"
-                className="rounded-md p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-800"
-              >
-                <X aria-hidden className="size-5" />
-              </button>
-            </div>
-            <p className="mt-2 text-sm leading-relaxed text-gray-600">
-              Pindai QR dengan HP di depan bangunan kos, lalu tekan &ldquo;Ambil lokasi saya&rdquo;. Pin
-              akan terpasang otomatis di sini.
-            </p>
-            <div className="mt-5 flex justify-center rounded-xl border border-gray-200 bg-white p-4">
-              <QRCodeSVG
-                value={`${handoff.origin}/lokasi/${handoff.token}`}
-                size={200}
-                marginSize={2}
-                level="M"
-                title="QR kirim lokasi dari HP"
-              />
-            </div>
-            <p className="mt-2 break-all text-center text-[11px] leading-relaxed text-gray-500">
-              {`${handoff.origin}/lokasi/${handoff.token}`}
-            </p>
-            <p className="mt-3 flex items-center justify-center gap-2 text-sm font-medium text-gray-700">
-              <Loader2 aria-hidden className="size-4 animate-spin" />
-              Menunggu lokasi dari HP...
-            </p>
-            {handoffError && (
-              <p role="alert" className="mt-3 rounded-lg bg-red-50 p-2 text-xs text-red-700">
-                {handoffError}
-              </p>
-            )}
-            <p className="mt-3 text-center text-xs text-gray-500">
-              Berlaku 10 menit · sekali pakai · HP perlu HTTPS
-            </p>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

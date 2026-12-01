@@ -114,16 +114,10 @@ export default async function PublicTenantPage(props: {
   const gallerySection =
     (sections?.find((s) => s.section_type === "gallery")?.content as any) ?? { title: "Galeri Foto", images: [] };
 
-  // Foto hero dan banner kamar memakai foto galeri yang sudah diunggah pemilik,
-  // supaya tidak perlu kolom baru di database.
-  const galleryUrls: string[] = Array.isArray(gallerySection.images)
-    ? gallerySection.images
-        .map((img: { url?: unknown }) => img?.url)
-        .filter((url: unknown): url is string => typeof url === "string" && url.length > 0)
-    : [];
-  const heroImageUrl = galleryUrls[0];
-  const roomsBannerUrl = galleryUrls[1] ?? galleryUrls[0];
-  const roomsBannerKey = galleryUrls[1] ? "galleryImage1" : "galleryImage0";
+  // Foto hero memakai foto galeri yang sudah diunggah pemilik, supaya tidak perlu kolom baru di database.
+  const heroImageUrl: string | undefined = Array.isArray(gallerySection.images)
+    ? gallerySection.images.map((img: { url?: unknown }) => img?.url).find((url: unknown) => typeof url === "string" && url.length > 0)
+    : undefined;
 
   // Informasi kos dari pendaftaran (lokasi, fasilitas, peraturan). JSON dari database dibaca lewat penyaring.
   const facilities = parseFacilities(tenant.facilities);
@@ -156,17 +150,6 @@ export default async function PublicTenantPage(props: {
   const sectionTypesToRender =
     sections && sections.length > 0 ? sections.map((s) => s.section_type) : ["hero", "rooms", "features", "gallery"];
 
-  // Menyiapkan pesan WhatsApp dasar
-  const waNumber = featuresSection.whatsappNumber || "";
-  const generateComplaintLink = () => {
-    if (!waNumber) return "#";
-    const cleanNumber = waNumber.replace(/\D/g, "");
-    const message = encodeURIComponent(
-      `Halo Admin ${tenant.name}, saya penghuni kos ingin mengajukan laporan keluhan/kerusakan fasilitas. [Jelaskan keluhan di sini]`,
-    );
-    return `https://wa.me/${cleanNumber}?text=${message}`;
-  };
-
   // Gaya template: modern, minimalist, bold (lihat looks.ts)
   const templateStyle = toTemplateStyle(theme.templateStyle);
   const look = looks[templateStyle];
@@ -196,9 +179,6 @@ export default async function PublicTenantPage(props: {
               Galeri
             </a>
           )}
-          <a href={generateComplaintLink()} target="_blank" rel="noreferrer" className="btn btn-secondary">
-            Lapor Keluhan
-          </a>
         </div>
       </nav>
 
@@ -255,20 +235,8 @@ export default async function PublicTenantPage(props: {
                   </p>
                 )}
 
-                {roomsBannerUrl && (
-                  <div className={`relative mt-8 h-52 overflow-hidden md:h-64 ${mediaClass}`}>
-                    <PreviewImage
-                      imageKey={roomsBannerKey}
-                      src={roomsBannerUrl}
-                      alt={`Suasana ${tenant.name}`}
-                      className="size-full object-cover"
-                    />
-                    <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
-                  </div>
-                )}
-
                 {rooms.length > 0 ? (
-                  <PublicRooms rooms={rooms} template={templateStyle} subdomain={params.subdomain} />
+                  <PublicRooms rooms={rooms} template={templateStyle} subdomain={params.subdomain} newTab={isBuilderPreview} />
                 ) : (
                   <div className="mt-8 rounded-xl border border-dashed border-gray-300 bg-white p-12 text-center">
                     <BedDouble className="mx-auto mb-4 size-10 text-gray-500" />

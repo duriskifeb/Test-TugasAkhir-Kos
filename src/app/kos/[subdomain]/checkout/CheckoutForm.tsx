@@ -73,7 +73,7 @@ export function CheckoutForm({ subdomain, tenantName, room, account, pending }: 
             <div className="space-y-8 p-6">
               {pending && (
                 <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-                  {pending.paid ? "Booking Anda di kos ini sedang menunggu verifikasi. " : "Anda punya booking yang belum dibayar. "}
+                  {pending.paid ? "Booking Anda untuk kamar ini sedang menunggu verifikasi. " : "Anda punya booking kamar ini yang belum dibayar. "}
                   <Link href={pending.href} className="font-semibold underline">
                     {pending.paid ? "Lihat statusnya" : "Lanjutkan pembayaran"}
                   </Link>

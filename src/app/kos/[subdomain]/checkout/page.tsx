@@ -71,15 +71,18 @@ export default async function CheckoutPage(props: {
     }
     account = { name: profile?.full_name ?? "", phone: profile?.phone ?? "", email: user.email ?? "" };
 
-    // Booking yang masih berjalan di kos ini: belum dibayar bisa dilanjutkan, sudah dibayar bisa dilihat statusnya.
-    const { data: latest } = await supabase
-      .from("bookings")
-      .select("id, status, proof_path, rent_period, created_at")
-      .eq("user_id", user.id)
-      .eq("boarding_house_id", tenant.id)
-      .eq("status", "pending")
-      .order("created_at", { ascending: false })
-      .limit(1);
+    // Booking kamar ini yang masih berjalan: belum dibayar bisa dilanjutkan, sudah dibayar bisa dilihat statusnya.
+    // Booking kamar lain tidak terganggu, karena satu akun boleh memesan beberapa kamar.
+    const { data: latest } = room
+      ? await supabase
+          .from("bookings")
+          .select("id, status, proof_path, rent_period, created_at")
+          .eq("user_id", user.id)
+          .eq("room_id", room.id)
+          .eq("status", "pending")
+          .order("created_at", { ascending: false })
+          .limit(1)
+      : { data: null };
     if (latest?.[0] && !isExpired(latest[0])) {
       pending = { href: `/kos/${subdomain}/checkout/bayar?booking=${latest[0].id}`, paid: !!latest[0].proof_path };
     }

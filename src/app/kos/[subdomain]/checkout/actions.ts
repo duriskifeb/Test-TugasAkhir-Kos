@@ -11,7 +11,8 @@ type Failure = { error: string };
 const SHOWABLE = ["22023", "42501", "28000"];
 
 function databaseError(error: { code?: string; message: string }): Failure {
-  console.error("Pemesanan gagal:", error);
+  // Kode dan pesan ditulis terpisah: objek galatnya sendiri tercetak sebagai {} di log.
+  console.error("Pemesanan gagal:", error.code, error.message);
   if (error.code && SHOWABLE.includes(error.code)) return { error: error.message };
   if (error.code === "PGRST202") return { error: "Pemesanan belum siap: migrasi database terbaru belum dijalankan." };
   return { error: "Pemesanan gagal diproses. Silakan coba lagi." };

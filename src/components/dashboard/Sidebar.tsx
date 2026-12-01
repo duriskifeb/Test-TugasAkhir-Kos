@@ -13,6 +13,7 @@ import {
   Settings,
   Wrench,
   LineChart,
+  DoorOpen,
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
@@ -63,14 +64,19 @@ function itemsFor(role: string) {
 const lockedHint = "Daftarkan kos terlebih dahulu";
 const revokedHint = "Akses dicabut. Hubungi admin.";
 
+// Jalan ke halaman penyewa untuk akun dashboard yang juga memesan kamar. Tidak ikut dikunci.
+const rentItem: NavItem = { name: "Sewa Saya", href: "/renter/dashboard", icon: DoorOpen, showFor: ["owner", "staff"] };
+
 export function Sidebar({
   hasBoardingHouse = true,
   isRevoked = false,
   role = "owner",
+  hasRentals = false,
 }: {
   hasBoardingHouse?: boolean;
   isRevoked?: boolean;
   role?: string;
+  hasRentals?: boolean;
 }) {
   const pathname = useHydratedPathname();
   const locked = isRevoked || !hasBoardingHouse;
@@ -131,7 +137,15 @@ export function Sidebar({
         )}
       </nav>
 
-      <div className="border-t border-gray-100 p-3">{link(settingsItem)}</div>
+      <div className="border-t border-gray-100 p-3">
+        {hasRentals && (
+          <Link href={rentItem.href} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900">
+            <rentItem.icon className="size-[18px] shrink-0" />
+            {rentItem.name}
+          </Link>
+        )}
+        {link(settingsItem)}
+      </div>
     </aside>
   );
 }
@@ -141,10 +155,12 @@ export function MobileNav({
   hasBoardingHouse = true,
   isRevoked = false,
   role = "owner",
+  hasRentals = false,
 }: {
   hasBoardingHouse?: boolean;
   isRevoked?: boolean;
   role?: string;
+  hasRentals?: boolean;
 }) {
   const pathname = useHydratedPathname();
   const locked = isRevoked || !hasBoardingHouse;
@@ -194,6 +210,12 @@ export function MobileNav({
           </Link>
         );
       })}
+      {hasRentals && (
+        <Link href={rentItem.href} className="flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-600">
+          <rentItem.icon className="size-4" />
+          {rentItem.name}
+        </Link>
+      )}
     </nav>
   );
 }

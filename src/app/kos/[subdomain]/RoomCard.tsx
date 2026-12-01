@@ -22,10 +22,12 @@ type Props = {
   state: RoomState;
   template: TemplateStyle;
   subdomain: string;
+  /** Panel preview Website Builder: form booking dibuka di tab baru, tidak di dalam bingkai kecil. */
+  newTab?: boolean;
 };
 
 /** Kartu kamar di halaman publik: tipe, status, harga tiap jenis sewa, dan tombol booking bila tersedia. */
-export function RoomCard({ room, state, template, subdomain }: Props) {
+export function RoomCard({ room, state, template, subdomain, newTab }: Props) {
   const look = looks[template];
   const { label, icon: Icon, badge, note } = states[state];
   const facilities = Array.isArray(room.facilities) ? (room.facilities as string[]) : [];
@@ -69,7 +71,7 @@ export function RoomCard({ room, state, template, subdomain }: Props) {
 
         <div className="mt-auto pt-6">
           {state === "tersedia" ? (
-            <Link href={`/kos/${subdomain}/checkout?room=${room.id}`} className={look.button}>
+            <Link href={`/kos/${subdomain}/checkout?room=${room.id}`} target={newTab ? "_blank" : undefined} className={look.button}>
               Booking
             </Link>
           ) : (

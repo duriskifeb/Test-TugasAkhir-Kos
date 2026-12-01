@@ -105,6 +105,7 @@ const footerLinks = [
     links: [
       { href: "/login", label: "Masuk" },
       { href: "/register", label: "Daftar" },
+      { href: "/kebijakan-privasi", label: "Kebijakan Privasi" },
     ],
   },
 ];

@@ -19,7 +19,7 @@ const shortPrice = (price: number) =>
 const facilitiesOf = (room: Room) => (Array.isArray(room.facilities) ? (room.facilities as string[]) : []);
 
 /** Pilihan kamar di halaman publik: ringkasan per tipe, denah, dan kartu kamar yang diklik. */
-export function PublicRooms({ rooms, template, subdomain }: { rooms: Room[]; template: TemplateStyle; subdomain: string }) {
+export function PublicRooms({ rooms, template, subdomain, newTab }: { rooms: Room[]; template: TemplateStyle; subdomain: string; newTab?: boolean }) {
   const look = looks[template];
   const [selectedId, setSelectedId] = useState(() => (rooms.find((room) => room.state === "tersedia") ?? rooms[0]).id);
   const detail = useRef<HTMLDivElement>(null);
@@ -87,7 +87,7 @@ export function PublicRooms({ rooms, template, subdomain }: { rooms: Room[]; tem
           </div>
         </div>
         <div ref={detail} aria-live="polite" className="scroll-mt-20">
-          <RoomCard room={selected} state={selected.state} template={template} subdomain={subdomain} />
+          <RoomCard room={selected} state={selected.state} template={template} subdomain={subdomain} newTab={newTab} />
         </div>
       </div>
     </>

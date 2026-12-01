@@ -613,7 +613,8 @@ export function BuilderForm({
                     isVisible ? "" : "pointer-events-none opacity-0"
                   }`}
                   title={isVisible ? "Live Preview" : "Live Preview (menyiapkan halaman)"}
-                  sandbox="allow-scripts allow-same-origin"
+                  // allow-popups: tombol Booking dan tautan WhatsApp di preview membuka tab baru yang berfungsi penuh.
+                  sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
                 />
               );
             })}
