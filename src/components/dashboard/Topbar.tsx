@@ -69,7 +69,9 @@ export function Topbar({
   const handleLogout = async () => {
     const supabase = createClient();
     await supabase.auth.signOut();
-    router.push("/login");
+    // Pemilik kos, staf, dan admin semua kembali ke landing page awal.
+    router.push("/");
+    router.refresh();
   };
 
   const handleSwitchTenant = (tenantId: string) => {

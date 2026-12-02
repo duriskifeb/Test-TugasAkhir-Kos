@@ -60,7 +60,8 @@ export function RenterShell({ name, email, billCount, notices, schedule, locked,
 
   async function logout() {
     await createClient().auth.signOut();
-    router.push("/login?sebagai=penyewa");
+    // Penyewa juga kembali ke landing page awal setelah keluar.
+    router.push("/");
     router.refresh();
   }
 
