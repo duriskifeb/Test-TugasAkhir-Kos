@@ -5,6 +5,12 @@ import { getAssignedStaffTenantId } from "@/lib/staff";
 import { DashboardGate } from "@/components/dashboard/DashboardGate";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
+import type { Metadata } from "next";
+
+// Dashboard hanya untuk pengguna yang sudah masuk; jangan diindeks mesin pencari.
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 export default async function DashboardLayout({
   children,

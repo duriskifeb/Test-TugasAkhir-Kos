@@ -3,7 +3,10 @@ import { RenterShell } from "@/components/renter/RenterShell";
 import { WaitingApproval } from "@/components/renter/WaitingApproval";
 import { getRenterData } from "@/lib/renter-data";
 
-export const metadata: Metadata = { title: "Dashboard Penyewa" };
+export const metadata: Metadata = {
+  title: "Dashboard Penyewa",
+  robots: { index: false, follow: false },
+};
 export const dynamic = "force-dynamic";
 
 export default async function RenterLayout({ children }: { children: React.ReactNode }) {

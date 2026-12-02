@@ -1,10 +1,41 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { ArrowLeft, MapPin } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { KosPetaClient } from "@/components/map/KosPetaClient";
 import type { KosMapItem } from "@/components/map/KosPetaMap";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Peta Kos & Sewa Kamar Kos",
+  description:
+    "Jelajahi peta kos di Build Kos. Lihat lokasi, harga kamar, dan ketersediaan kos untuk menemukan tempat tinggal yang cocok.",
+  keywords: ["peta kos", "kos", "sewa kos", "kamar kos", "booking kos", "kos murah", "Build Kos"],
+  alternates: {
+    canonical: "/peta",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+  openGraph: {
+    type: "website",
+    locale: "id_ID",
+    url: "/peta",
+    siteName: "Build Kos",
+    title: "Peta Kos & Sewa Kamar Kos",
+    description:
+      "Jelajahi peta kos di Build Kos. Lihat lokasi, harga kamar, dan ketersediaan kos untuk menemukan tempat tinggal yang cocok.",
+  },
+};
 
 type TenantRow = {
   id: string;

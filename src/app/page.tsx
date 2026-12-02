@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import {
   BarChart3,
   Check,
@@ -24,6 +25,40 @@ import { Logo } from "@/components/ui/Logo";
 import { AlurTabs } from "@/components/landing/AlurTabs";
 import { RoleTabs } from "@/components/landing/RoleTabs";
 import { StatusBadge } from "@/components/landing/RoomBoard";
+import {
+  SITE_DESCRIPTION,
+  SITE_KEYWORDS,
+  SITE_NAME,
+  SITE_TAGLINE,
+  faqJsonLd,
+  organizationJsonLd,
+  softwareApplicationJsonLd,
+  websiteJsonLd,
+} from "@/lib/seo";
+
+export const metadata: Metadata = {
+  title: {
+    absolute: `${SITE_NAME} — ${SITE_TAGLINE} Gratis`,
+  },
+  description: SITE_DESCRIPTION,
+  keywords: SITE_KEYWORDS,
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    locale: "id_ID",
+    url: "/",
+    siteName: SITE_NAME,
+    title: `${SITE_NAME} — ${SITE_TAGLINE} Gratis`,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${SITE_NAME} — ${SITE_TAGLINE} Gratis`,
+    description: SITE_DESCRIPTION,
+  },
+};
 
 
 const heroPoints = [
@@ -89,6 +124,13 @@ const faq = [
   },
 ];
 
+const structuredData = [
+  organizationJsonLd,
+  websiteJsonLd,
+  softwareApplicationJsonLd,
+  faqJsonLd(faq),
+];
+
 const footerLinks = [
   {
     heading: "Produk",
@@ -146,6 +188,12 @@ function Chip({ children, tone = "info" }: { children: React.ReactNode; tone?: "
 export default function LandingPage() {
   return (
     <div className="landing-theme flex min-h-dvh flex-col bg-white text-gray-900">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+        }}
+      />
       <LandingHeader />
 
       <main className="flex-1">
@@ -161,7 +209,7 @@ export default function LandingPage() {
                 Kosmu Sendiri
               </h1>
               <p className="mt-6 max-w-lg text-base leading-relaxed text-white/90 sm:text-lg">
-                Atur properti, kamar, penyewa, dan tagihan dalam satu tempat. Bagikan website kos Anda sendiri dengan mudah.
+                Build Kos adalah website builder kos dan aplikasi manajemen kos. Atur properti, kamar, penyewa, tagihan, dan website kos Anda sendiri dalam satu tempat.
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <Link href="/register" className="landing-hero-button">
@@ -263,10 +311,10 @@ export default function LandingPage() {
         <section id="fitur" className="scroll-mt-16 bg-gray-50 py-16 md:py-24">
           <div className="mx-auto max-w-7xl px-5 sm:px-8">
             <h2 className="max-w-2xl font-display text-3xl font-bold tracking-tight md:text-5xl">
-              Yang Anda dapat di dalamnya.
+              Website builder kos dan manajemen kos dalam satu aplikasi.
             </h2>
             <p className="mt-4 max-w-xl text-gray-600">
-              Dari kamar kosong sampai laporan bulanan, semuanya terhubung di dashboard yang sama.
+              Dari website kos sendiri sampai laporan bulanan, semuanya terhubung di dashboard yang sama.
             </p>
 
             <div className="mt-10 grid gap-4 md:grid-cols-6">
@@ -453,7 +501,7 @@ export default function LandingPage() {
         <section id="faq" className="scroll-mt-16 py-16 md:py-24">
           <div className="mx-auto max-w-3xl px-5 sm:px-8">
             <h2 className="text-center font-display text-3xl font-bold tracking-tight md:text-5xl">
-              Pertanyaan yang sering muncul.
+              Pertanyaan umum tentang aplikasi kos dan website builder.
             </h2>
             <div className="mt-10 divide-y divide-gray-200 border-y border-gray-200">
               {faq.map((item) => (

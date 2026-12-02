@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { BedDouble, Check, MapPin, X } from "lucide-react";
 import { type RoomState } from "./RoomCard";
@@ -12,8 +13,80 @@ import { TenantHero } from "./TenantHero";
 import { looks, toTemplateStyle } from "./looks";
 import { KosMap } from "@/components/KosMap";
 import { facilityGroups, parseFacilities, parseRules, rulesToLines } from "@/lib/kos-options";
+import { absoluteUrl, SITE_NAME, trimForTitle } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ subdomain: string }>;
+}): Promise<Metadata> {
+  const { subdomain } = await params;
+  const supabase = await createClient();
+
+  const { data: tenant } = await supabase
+    .from("tenants")
+    .select("name, description, address, landmark, status")
+    .eq("subdomain", subdomain)
+    .maybeSingle();
+
+  if (!tenant || tenant.status !== "VERIFIED") {
+    return {
+      title: "Kos tidak ditemukan",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const place = trimForTitle(tenant.address || tenant.landmark, 48);
+  const title = place ? `${tenant.name} — Kos di ${place}` : `${tenant.name} — Kos & Sewa Kamar`;
+  const description =
+    tenant.description?.replace(/\s+/g, " ").trim() ||
+    `Lihat kamar, harga, fasilitas, dan lokasi ${tenant.name}${place ? ` di ${place}` : ""}. Booking kamar kos langsung dari halaman resmi Build Kos.`;
+
+  return {
+    title,
+    description,
+    keywords: [
+      tenant.name,
+      "kos",
+      "sewa kos",
+      "sewa kamar kos",
+      "kamar kos",
+      "booking kos",
+      place,
+      "kos murah",
+      SITE_NAME,
+    ].filter(Boolean),
+    alternates: {
+      canonical: `/kos/${subdomain}`,
+    },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+        "max-video-preview": -1,
+      },
+    },
+    openGraph: {
+      type: "website",
+      locale: "id_ID",
+      url: `/kos/${subdomain}`,
+      siteName: SITE_NAME,
+      title,
+      description,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+    },
+  };
+}
 
 // Default content if not configured
 const defaultContent = {
@@ -156,8 +229,89 @@ export default async function PublicTenantPage(props: {
   const containerClass = look.card;
   const mediaClass = look.media;
 
+  // Data terstruktur halaman kos membantu Google memahami nama, lokasi, harga,
+  // fasilitas, dan foto kos sebagai satu entitas bisnis penginapan.
+  const kosUrl = absoluteUrl(`/kos/${params.subdomain}`);
+  const galleryImageUrls = Array.isArray(gallerySection.images)
+    ? gallerySection.images
+        .map((img: { url?: unknown }) => (typeof img?.url === "string" ? img.url : null))
+        .filter((url: string | null): url is string => Boolean(url))
+        .slice(0, 6)
+    : [];
+  const roomPrices = rooms
+    .map((room) => room.price)
+    .filter((price): price is number => typeof price === "number");
+  const minPrice = roomPrices.length > 0 ? Math.min(...roomPrices) : null;
+
+  const kosJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "LodgingBusiness",
+    "@id": `${kosUrl}#kos`,
+    name: tenant.name,
+    url: kosUrl,
+    description: tenant.description || heroSection.subtitle,
+    image: galleryImageUrls.length > 0 ? galleryImageUrls : undefined,
+    address: tenant.address
+      ? {
+          "@type": "PostalAddress",
+          streetAddress: tenant.address,
+          addressCountry: "ID",
+        }
+      : undefined,
+    geo:
+      hasCoords && location
+        ? {
+            "@type": "GeoCoordinates",
+            latitude: location.latitude,
+            longitude: location.longitude,
+          }
+        : undefined,
+    priceRange: minPrice !== null ? `Rp ${minPrice.toLocaleString("id-ID")} per bulan` : undefined,
+    amenityFeature:
+      facilityList.length > 0
+        ? facilityList
+            .flatMap((group) => group.items)
+            .map((name) => ({
+              "@type": "LocationFeatureSpecification",
+              name,
+              value: true,
+            }))
+        : undefined,
+  };
+
+  const breadcrumbJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "Beranda",
+        item: absoluteUrl("/"),
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Peta Kos",
+        item: absoluteUrl("/peta"),
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: tenant.name,
+        item: kosUrl,
+      },
+    ],
+  };
+
   return (
     <div style={themeVars} className="tenant-theme flex min-h-dvh flex-col bg-gray-50 text-gray-900">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify([kosJsonLd, breadcrumbJsonLd]).replace(/</g, "\\u003c"),
+        }}
+      />
       {isBuilderPreview && <PreviewLiveBridge />}
       {/* Navbar */}
       <nav

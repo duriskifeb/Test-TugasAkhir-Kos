@@ -6,6 +6,9 @@ import { Logo } from "@/components/ui/Logo";
 export const metadata: Metadata = {
   title: "Kebijakan Privasi",
   description: "Ringkasan data yang dikumpulkan dan digunakan oleh Build Kos.",
+  alternates: {
+    canonical: "/kebijakan-privasi",
+  },
 };
 
 const sections: { heading: string; body: string[] }[] = [
