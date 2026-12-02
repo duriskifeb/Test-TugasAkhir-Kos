@@ -144,7 +144,7 @@ export function PublicNavbar({
         )}
       </header>
       {/* Penyangga setinggi header agar section pertama tidak tertutup header fixed. */}
-      <div aria-hidden className={`h-16 shrink-0 ${navChrome}`} />
+      <div aria-hidden className={`box-content h-16 shrink-0 ${navChrome}`} />
     </>
   );
 }
