@@ -560,6 +560,14 @@
     isolation: isolate;
     background: linear-gradient(145deg, #168bc9 0%, #27a98c 52%, #a4dfb7 100%);
     color: white;
+    /* Cincin dan awan dekoratif memang keluar tepi. Potong arah horizontal saja
+       supaya halaman tidak bisa digeser, tanpa memotong tepi bawah panel. */
+    overflow-x: clip;
+  }
+  .landing-theme {
+    /* Pengaman terakhir: dekorasi landing lain yang keluar tepi tidak boleh
+       membuat halaman bisa digeser ke samping di HP, laptop, maupun desktop. */
+    overflow-x: clip;
   }
   .landing-closing-band {
     position: relative;

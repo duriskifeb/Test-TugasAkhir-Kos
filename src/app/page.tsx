@@ -155,7 +155,7 @@ export default function LandingPage() {
           <div aria-hidden className="landing-cloud landing-cloud-two" />
           <div className="relative mx-auto grid min-h-170 max-w-7xl items-center gap-5 px-5 pb-36 pt-24 sm:px-8 md:min-h-180 md:pb-40 md:pt-28 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-8 lg:pb-44 lg:pt-28">
             <div className="landing-hero-copy relative z-10">
-              <h1 className="max-w-3xl font-display text-[clamp(3.5rem,8vw,7rem)] font-extrabold leading-[0.88] tracking-[-0.065em] text-white">
+              <h1 className="max-w-3xl font-display text-[clamp(2.75rem,7.5vw,7rem)] font-extrabold leading-[0.9] tracking-[-0.055em] text-white">
                 Atur Website
                 <br />
                 Kosmu Sendiri
