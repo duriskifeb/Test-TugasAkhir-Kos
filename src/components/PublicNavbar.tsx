@@ -40,9 +40,14 @@ export function PublicNavbar({
     ...(hasGalleryImages ? [{ label: "Galeri", href: "#galeri" }] : []),
   ];
 
+  const navChrome = looks[templateStyle].nav;
+
   return (
-    <header className={`sticky top-0 z-40 bg-white shadow-sm ${looks[templateStyle].nav}`}>
-      <nav
+    <>
+      {/* Header menempel di atas pada semua template. `fixed` dipakai agar tidak
+          ikut tergulir walau ada ancestor yang membuat `sticky` gagal. */}
+      <header className={`fixed inset-x-0 top-0 z-50 bg-white shadow-sm ${navChrome}`}>
+        <nav
         aria-label="Navigasi utama"
         className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8"
       >
@@ -136,7 +141,10 @@ export function PublicNavbar({
             )}
           </nav>
         </div>
-      )}
-    </header>
+        )}
+      </header>
+      {/* Penyangga setinggi header agar section pertama tidak tertutup header fixed. */}
+      <div aria-hidden className={`h-16 shrink-0 ${navChrome}`} />
+    </>
   );
 }

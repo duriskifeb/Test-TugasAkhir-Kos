@@ -169,7 +169,7 @@ export default function RegisterPage() {
             }}
             aria-invalid={Boolean(fieldErrors.fullName)}
             aria-describedby={fieldErrors.fullName ? "fullName-error" : undefined}
-            placeholder="Contoh: Siti Rahmawati"
+            placeholder="Contoh: Rizky Febriyanto"
             className="field"
           />
           {fieldErrors.fullName && (
