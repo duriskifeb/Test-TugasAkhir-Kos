@@ -14,6 +14,7 @@ import { looks, toTemplateStyle } from "./looks";
 import { KosMap } from "@/components/KosMap";
 import { PublicNavbar } from "@/components/PublicNavbar";
 import { facilityGroups, parseFacilities, parseRules, rulesToLines } from "@/lib/kos-options";
+import { kosContact, waLink } from "@/lib/rent";
 import { absoluteUrl, SITE_NAME, trimForTitle } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -230,25 +231,13 @@ export default async function PublicTenantPage(props: {
   const containerClass = look.card;
   const mediaClass = look.media;
 
-  // Kontak WhatsApp pemilik diambil dari Website Builder → Daftar Kamar.
-  // Nomor yang kosong membuat tombol WhatsApp tidak ditampilkan sama sekali.
-  const waNumber = String(featuresSection.whatsappNumber ?? "").replace(/\D/g, "");
-  const whatsappLink = waNumber
-    ? `https://wa.me/${waNumber}?text=${encodeURIComponent(
-        `Halo, saya tertarik dengan kos ${tenant.name}. Apakah masih ada kamar tersedia?`,
-      )}`
-    : null;
-
-  // Laporan keluhan tetap bisa dijangkau dari halaman publik. Bila nomor kosong,
-  // tautan jatuh ke dashboard penyewa agar tidak menjadi tautan mati.
-  const generateComplaintLink = () => {
-    if (!waNumber) return "/renter/dashboard/keluhan";
-    const message = encodeURIComponent(
-      `Halo Admin ${tenant.name}, saya penghuni kos ingin mengajukan laporan keluhan/kerusakan fasilitas. [Jelaskan keluhan di sini]`,
-    );
-    return `https://wa.me/${waNumber}?text=${message}`;
-  };
-  const complaintLink = generateComplaintLink();
+  // Kontak WhatsApp kos (pengelola → nomor kos → pemilik, fallback nomor booking).
+  // waLink mengembalikan null bila nomor kosong, sehingga tombol tidak dirender.
+  const contactNumber = await kosContact(supabase, tenant.id);
+  const whatsappLink = waLink(
+    contactNumber,
+    `Halo, saya tertarik dengan kos ${tenant.name}. Apakah masih ada kamar tersedia?`,
+  );
 
   // Data terstruktur halaman kos membantu Google memahami nama, lokasi, harga,
   // fasilitas, dan foto kos sebagai satu entitas bisnis penginapan.
@@ -338,7 +327,6 @@ export default async function PublicTenantPage(props: {
       <PublicNavbar
         tenantName={tenant.name}
         waLink={whatsappLink}
-        complaintLink={complaintLink}
         hasGalleryImages={Boolean(gallerySection.images?.length)}
         templateStyle={templateStyle}
       />
@@ -564,21 +552,11 @@ export default async function PublicTenantPage(props: {
               </div>
             )}
           </div>
-          <div className="flex flex-col gap-3 text-sm text-gray-600 md:items-end">
-            <a
-              href={complaintLink}
-              target={complaintLink.startsWith("http") ? "_blank" : undefined}
-              rel={complaintLink.startsWith("http") ? "noopener noreferrer" : undefined}
-              className="font-semibold text-red-600 hover:text-red-700 hover:underline"
-            >
-              Lapor Keluhan
-            </a>
-            <div>
-              Dibuat dengan{" "}
-              <Link href="/" className="font-semibold text-primary hover:underline">
-                Build Kos
-              </Link>
-            </div>
+          <div className="text-sm text-gray-600">
+            Dibuat dengan{" "}
+            <Link href="/" className="font-semibold text-primary hover:underline">
+              Build Kos
+            </Link>
           </div>
         </div>
       </footer>

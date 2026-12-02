@@ -1,44 +1,17 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
-
-type TemplateStyle = "modern" | "minimalist" | "bold";
+import { looks, type TemplateStyle } from "@/app/kos/[subdomain]/looks";
 
 type Props = {
   tenantName: string;
-  /** Tautan WhatsApp siap pakai; null bila pemilik belum mengisi nomor. */
+  /** Tautan WhatsApp siap pakai; null bila nomor kontak kos belum diisi. */
   waLink: string | null;
-  /** Tautan laporan keluhan; jatuh ke dashboard penyewa bila nomor kosong. */
-  complaintLink: string;
   hasGalleryImages: boolean;
   templateStyle: TemplateStyle;
 };
-
-function HomePlusMark() {
-  return (
-    <svg viewBox="0 0 32 32" className="size-8 shrink-0" aria-hidden="true">
-      <path
-        d="M4.6 14.2 16 4l11.4 10.2"
-        fill="none"
-        stroke="#16a34a"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M6.8 12.6V27a1 1 0 0 0 1 1h16.4a1 1 0 0 0 1-1V12.6"
-        fill="none"
-        stroke="#16a34a"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="24.5" cy="8" r="5.5" fill="#16a34a" />
-      <path d="M24.5 5.4v5.2M21.9 8h5.2" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 function WhatsAppIcon({ className = "size-4" }: { className?: string }) {
   return (
@@ -54,17 +27,11 @@ const whatsappButton =
 export function PublicNavbar({
   tenantName,
   waLink,
-  complaintLink,
   hasGalleryImages,
   templateStyle,
 }: Props) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
-
-  const borderClass =
-    templateStyle === "minimalist"
-      ? "border-b-2 border-gray-900"
-      : "border-b border-gray-100 shadow-sm";
 
   const links = [
     { label: "Beranda", href: "#hero" },
@@ -74,13 +41,19 @@ export function PublicNavbar({
   ];
 
   return (
-    <header className={`sticky top-0 z-50 bg-white ${borderClass}`}>
+    <header className={`sticky top-0 z-40 bg-white shadow-sm ${looks[templateStyle].nav}`}>
       <nav
         aria-label="Navigasi utama"
         className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8"
       >
         <a href="#hero" onClick={close} className="flex min-w-0 items-center gap-2.5">
-          <HomePlusMark />
+          <Image
+            src="/Icon-Build-Kos.png"
+            alt=""
+            width={32}
+            height={32}
+            className="size-8 shrink-0 object-contain"
+          />
           <span className="truncate text-xl font-bold capitalize text-gray-900">{tenantName}</span>
         </a>
 
@@ -155,21 +128,12 @@ export function PublicNavbar({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={close}
-                className={`inline-flex w-full ${whatsappButton} mt-1`}
+                className={`mt-1 inline-flex w-full ${whatsappButton}`}
               >
                 <WhatsAppIcon />
                 Hubungi WhatsApp
               </a>
             )}
-            <a
-              href={complaintLink}
-              target={complaintLink.startsWith("http") ? "_blank" : undefined}
-              rel={complaintLink.startsWith("http") ? "noopener noreferrer" : undefined}
-              onClick={close}
-              className="rounded-lg px-3 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50"
-            >
-              Lapor Keluhan
-            </a>
           </nav>
         </div>
       )}
