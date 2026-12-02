@@ -194,6 +194,10 @@ export function BuilderForm({
       .map((image) => image?.url)
       .filter((url: unknown): url is string => typeof url === "string" && url.length > 0);
   });
+  // URL yang dipakai thumbnail: langsung memakai URL lokal saat foto dipilih,
+  // tanpa menunggu autosave selesai.
+  const [galleryPreviews, setGalleryPreviews] = useState<string[]>(() => galleryUrls);
+  const galleryPreviewsRef = useRef(galleryPreviews);
 
   // Fix Hydration mismatch
   const [isMounted, setIsMounted] = useState(false);
@@ -246,7 +250,10 @@ export function BuilderForm({
         } else if (result?.success) {
           setSyncStatus("synced");
           if ("galleryUrls" in result && Array.isArray(result.galleryUrls)) {
-            setGalleryUrls(result.galleryUrls);
+            const savedUrls = result.galleryUrls as string[];
+            setGalleryUrls(savedUrls);
+            setGalleryPreviews(savedUrls);
+            galleryPreviewsRef.current = savedUrls;
           }
           // Foto sudah terunggah, kosongkan input agar tidak diunggah ulang.
           form.querySelectorAll<HTMLInputElement>('input[type="file"]').forEach((input) => {
@@ -311,9 +318,10 @@ export function BuilderForm({
         window.location.origin,
       );
     });
-    objectUrlsRef.current.forEach((url, key) => {
+    galleryPreviewsRef.current.forEach((url, index) => {
+      if (!url) return;
       target.postMessage(
-        { type: "builder-preview-live-image", key, url },
+        { type: "builder-preview-live-image", key: `galleryImage${index}`, url },
         window.location.origin,
       );
     });
@@ -343,20 +351,40 @@ export function BuilderForm({
     const key = `galleryImage${index}`;
     const previous = objectUrlsRef.current.get(key);
     if (previous) URL.revokeObjectURL(previous);
-    if (file && file.size > 0) {
-      const url = URL.createObjectURL(file);
-      objectUrlsRef.current.set(key, url);
-      postLive({ type: "builder-preview-live-image", key, url });
-    } else {
+    if (!file || file.size === 0) {
       objectUrlsRef.current.delete(key);
+      return;
     }
+
+    const url = URL.createObjectURL(file);
+    objectUrlsRef.current.set(key, url);
+
+    // Tampilkan foto baru di kotak thumbnail seketika, bukan setelah autosave.
+    const next = [...galleryPreviewsRef.current];
+    next[index] = url;
+    galleryPreviewsRef.current = next;
+    setGalleryPreviews(next);
+
+    postLive({ type: "builder-preview-live-image", key, url });
   }
 
   useEffect(() => {
     function onMessage(event: MessageEvent) {
       if (event.origin !== window.location.origin) return;
       const data = event.data as { type?: string; field?: string; value?: string } | null;
-      if (data?.type !== "builder-preview-edit" || !data.field) return;
+      if (!data) return;
+
+      // Iframe mengabari bahwa listener pesannya sudah aktif. Kirim ulang foto
+      // dan teks terbaru supaya tidak ada pesan yang terlewat saat iframe baru load.
+      if (data.type === "builder-preview-ready") {
+        const frame = Array.from(frameRefs.current.values()).find(
+          (item) => item.contentWindow === event.source,
+        );
+        if (frame) resendLiveValues(frame);
+        return;
+      }
+
+      if (data.type !== "builder-preview-edit" || !data.field) return;
 
       const input = formRef.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(
         `[name="${data.field}"]`,
@@ -370,7 +398,7 @@ export function BuilderForm({
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [handleFieldChange]);
+  }, [handleFieldChange, resendLiveValues]);
 
   useEffect(() => {
     sectionsRef.current = sections;
@@ -659,7 +687,9 @@ export function BuilderForm({
               <p className="text-sm text-gray-600">Unggah maksimal 6 foto untuk galeri kos Anda.</p>
               <div className="grid grid-cols-2 gap-3">
                 {[0, 1, 2, 3, 4, 5].map((index) => {
-                  const existingImage = galleryUrls[index];
+                  const savedImage = galleryUrls[index];
+                  // Pakai URL lokal lebih dulu supaya kotak berubah seketika.
+                  const previewImage = galleryPreviews[index] || savedImage;
                   return (
                     <div key={`gallery-${index}`} className="relative group aspect-[4/3] rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 flex flex-col items-center justify-center overflow-hidden hover:bg-gray-100 transition-colors">
                       <input 
@@ -672,13 +702,13 @@ export function BuilderForm({
                         }}
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
                       />
-                      {existingImage && (
-                        <input type="hidden" name={`existingGalleryUrl${index}`} value={existingImage} />
+                      {savedImage && (
+                        <input type="hidden" name={`existingGalleryUrl${index}`} value={savedImage} />
                       )}
                       
-                      {existingImage ? (
+                      {previewImage ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={existingImage} alt="Gallery item" className="absolute inset-0 w-full h-full object-cover z-10" />
+                        <img src={previewImage} alt="Gallery item" className="absolute inset-0 w-full h-full object-cover z-10" />
                       ) : (
                         <>
                           <ImageIcon className="w-6 h-6 text-gray-500 mb-2" />

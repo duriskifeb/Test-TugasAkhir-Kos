@@ -21,6 +21,11 @@ export function PreviewLiveBridge() {
     }
 
     window.addEventListener("message", onMessage);
+    // Beri tahu builder bahwa listener sudah siap supaya draft terbaru dikirim
+    // ulang. Tanpa ini, pesan yang dikirim saat iframe baru load bisa hilang.
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: "builder-preview-ready" }, window.location.origin);
+    }
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
