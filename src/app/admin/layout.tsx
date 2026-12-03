@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
-import { AdminSidebar } from "@/components/dashboard/AdminSidebar";
+import { AdminMobileNav, AdminSidebar } from "@/components/dashboard/AdminSidebar";
 import { Topbar } from "@/components/dashboard/Topbar";
 import type { Metadata } from "next";
 
@@ -37,6 +37,7 @@ export default async function AdminLayout({
       <AdminSidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Topbar isAdmin={true} />
+        <AdminMobileNav />
         <main className="flex-1 overflow-x-hidden overflow-y-auto">
           {children}
         </main>

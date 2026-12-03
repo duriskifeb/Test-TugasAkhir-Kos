@@ -24,7 +24,8 @@ import {
   useSortable
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { PHOTO_ACCEPT } from "@/lib/kos-options";
+import { COVER_ASPECT_LABEL, MAX_PHOTOS, PHOTO_ACCEPT, heroImageUrl } from "@/lib/kos-options";
+import { PhotoError, preparePhoto } from "@/lib/photo";
 
 // Komponen Sortable Item (Blok Drag & Drop)
 function SortableSectionItem({ 
@@ -198,6 +199,15 @@ export function BuilderForm({
   // tanpa menunggu autosave selesai.
   const [galleryPreviews, setGalleryPreviews] = useState<string[]>(() => galleryUrls);
   const galleryPreviewsRef = useRef(galleryPreviews);
+  // Foto yang sudah dipilih tetapi belum tersimpan, per slot galeri.
+  const pendingFilesRef = useRef<Map<number, File>>(new Map());
+  const [processingSlot, setProcessingSlot] = useState<number | null>(null);
+  // Foto sampul (gambar pembuka) terpisah dari Galeri. Kos lama tanpa sampul memakai
+  // foto Galeri pertama sebagai gambar pembuka sampai sampul dipasang.
+  const [coverPreview, setCoverPreview] = useState<string | null>(() => heroImageUrl(heroData));
+  const coverPreviewRef = useRef(coverPreview);
+  const pendingCoverRef = useRef<File | null>(null);
+  const [processingCover, setProcessingCover] = useState(false);
 
   // Fix Hydration mismatch
   const [isMounted, setIsMounted] = useState(false);
@@ -241,6 +251,12 @@ export function BuilderForm({
       setSyncStatus("saving");
       const formData = new FormData(form);
       formData.append("layoutOrder", sectionsRef.current.map((s) => s.id).join(","));
+      // Foto yang ikut dikirim pada penyimpanan ini. Foto yang dipilih saat penyimpanan
+      // masih berjalan tetap tertunda dan ikut pada penyimpanan berikutnya.
+      const sentFiles = new Map(pendingFilesRef.current);
+      sentFiles.forEach((file, index) => formData.append(`galleryImage${index}`, file));
+      const sentCover = pendingCoverRef.current;
+      if (sentCover) formData.append("heroImage", sentCover);
 
       try {
         const result = await saveWebsiteSettings(formData);
@@ -249,17 +265,36 @@ export function BuilderForm({
           setMessage({ type: "error", text: result.error });
         } else if (result?.success) {
           setSyncStatus("synced");
+          // Foto yang sudah terunggah dilepas dari antrean, kecuali slot itu sudah diganti lagi.
+          sentFiles.forEach((file, index) => {
+            if (pendingFilesRef.current.get(index) === file) pendingFilesRef.current.delete(index);
+          });
           if ("galleryUrls" in result && Array.isArray(result.galleryUrls)) {
             const savedUrls = result.galleryUrls as string[];
+            const next = [...savedUrls];
+            pendingFilesRef.current.forEach((_, index) => {
+              const local = galleryPreviewsRef.current[index];
+              if (local) next[index] = local;
+            });
             setGalleryUrls(savedUrls);
-            setGalleryPreviews(savedUrls);
-            galleryPreviewsRef.current = savedUrls;
+            setGalleryPreviews(next);
+            galleryPreviewsRef.current = next;
           }
-          // Foto sudah terunggah, kosongkan input agar tidak diunggah ulang.
-          form.querySelectorAll<HTMLInputElement>('input[type="file"]').forEach((input) => {
-            input.value = "";
-          });
-          if (!silent) setMessage({ type: "success", text: result.success });
+          if (sentCover && pendingCoverRef.current === sentCover) pendingCoverRef.current = null;
+          // Sampul dari server dipakai kecuali pemilik sudah memilih sampul lain lagi.
+          if (!pendingCoverRef.current && "heroImageUrl" in result) {
+            const savedCover = typeof result.heroImageUrl === "string" ? result.heroImageUrl : null;
+            coverPreviewRef.current = savedCover;
+            setCoverPreview(savedCover);
+          }
+          // Foto gagal diunggah selalu diberitahukan, termasuk saat simpan otomatis,
+          // supaya foto yang kembali ke versi lama tidak terjadi tanpa penjelasan.
+          if ("photoError" in result && typeof result.photoError === "string") {
+            setSyncStatus("error");
+            setMessage({ type: "error", text: result.photoError });
+          } else if (!silent) {
+            setMessage({ type: "success", text: result.success });
+          }
           if (skipPreviewRefreshRef.current) {
             skipPreviewRefreshRef.current = false;
           } else {
@@ -325,6 +360,10 @@ export function BuilderForm({
         window.location.origin,
       );
     });
+    const heroUrl = coverPreviewRef.current ?? galleryPreviewsRef.current[0];
+    if (heroUrl) {
+      target.postMessage({ type: "builder-preview-live-image", key: "heroImage", url: heroUrl }, window.location.origin);
+    }
   }, []);
 
   function handleIncomingLoad(id: number) {
@@ -347,17 +386,27 @@ export function BuilderForm({
     postLive({ type: "builder-preview-live-text", field, value: target.value });
   }
 
-  function handleGalleryFile(index: number, file: File | null) {
+  async function handleGalleryFile(index: number, selected: File | null) {
+    if (!selected || selected.size === 0) return;
     const key = `galleryImage${index}`;
-    const previous = objectUrlsRef.current.get(key);
-    if (previous) URL.revokeObjectURL(previous);
-    if (!file || file.size === 0) {
-      objectUrlsRef.current.delete(key);
+
+    // Foto diperiksa dan diperkecil sebelum diunggah.
+    setProcessingSlot(index);
+    let file: File;
+    try {
+      file = await preparePhoto(selected);
+    } catch (err) {
+      setMessage({ type: "error", text: err instanceof PhotoError ? err.message : `${selected.name} tidak bisa diproses.` });
       return;
+    } finally {
+      setProcessingSlot(null);
     }
 
+    const previous = objectUrlsRef.current.get(key);
+    if (previous) URL.revokeObjectURL(previous);
     const url = URL.createObjectURL(file);
     objectUrlsRef.current.set(key, url);
+    pendingFilesRef.current.set(index, file);
 
     // Tampilkan foto baru di kotak thumbnail seketika, bukan setelah autosave.
     const next = [...galleryPreviewsRef.current];
@@ -366,6 +415,39 @@ export function BuilderForm({
     setGalleryPreviews(next);
 
     postLive({ type: "builder-preview-live-image", key, url });
+    // Kos tanpa sampul memakai foto Galeri pertama sebagai gambar pembuka.
+    if (index === 0 && !coverPreviewRef.current) {
+      postLive({ type: "builder-preview-live-image", key: "heroImage", url });
+    }
+    handleFieldChange();
+  }
+
+  async function handleCoverFile(selected: File | null) {
+    if (!selected || selected.size === 0) return;
+    const key = "heroImage";
+
+    // Sampul dipotong ke lanskap 4:3 bila rasionya jauh berbeda.
+    setProcessingCover(true);
+    let file: File;
+    try {
+      file = await preparePhoto(selected, { cover: true });
+    } catch (err) {
+      setMessage({ type: "error", text: err instanceof PhotoError ? err.message : `${selected.name} tidak bisa diproses.` });
+      return;
+    } finally {
+      setProcessingCover(false);
+    }
+
+    const previous = objectUrlsRef.current.get(key);
+    if (previous) URL.revokeObjectURL(previous);
+    const url = URL.createObjectURL(file);
+    objectUrlsRef.current.set(key, url);
+    pendingCoverRef.current = file;
+    coverPreviewRef.current = url;
+    setCoverPreview(url);
+
+    postLive({ type: "builder-preview-live-image", key, url });
+    handleFieldChange();
   }
 
   useEffect(() => {
@@ -446,6 +528,7 @@ export function BuilderForm({
       onSubmit={handleSubmit}
       className="flex flex-col lg:h-[calc(100vh-5rem)] lg:flex-row"
     >
+      <input type="hidden" name="tenantId" value={tenant.id} />
       
       {/* KIRI: Pengaturan tema dan teks */}
       <div className="flex w-full min-w-0 flex-col border-b border-gray-200 bg-gray-50 lg:w-1/4 lg:border-b-0 lg:border-r">
@@ -684,24 +767,92 @@ export function BuilderForm({
 
           <div className={rightTab === 'gallery' ? 'block' : 'hidden'}>
             <div className="space-y-4">
-              <p className="text-sm text-gray-600">Unggah maksimal 6 foto untuk galeri kos Anda.</p>
+              <div>
+                <p className="text-sm font-semibold text-gray-900">Foto Sampul</p>
+                <p className="mt-0.5 text-xs text-gray-600">
+                  Gambar pembuka di bagian atas halaman kos, terpisah dari Galeri. Disarankan lanskap {COVER_ASPECT_LABEL};
+                  foto dengan rasio lain dipotong otomatis di bagian tengah.
+                  {!coverPreview && galleryPreviews[0] && " Saat ini gambar pembuka memakai foto Galeri pertama."}
+                </p>
+              </div>
+              <div className="relative group aspect-[4/3] rounded-xl border-2 border-dashed border-primary/50 bg-gray-50 flex flex-col items-center justify-center overflow-hidden hover:bg-gray-100 transition-colors">
+                <input
+                  type="file"
+                  accept={PHOTO_ACCEPT}
+                  aria-label="Pilih foto sampul"
+                  disabled={processingCover}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0] ?? null;
+                    event.target.value = "";
+                    void handleCoverFile(file);
+                  }}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
+                />
+                <span className="pointer-events-none absolute left-2 top-2 z-20 rounded-md bg-white/90 px-2 py-0.5 text-[10px] font-bold text-primary shadow-card">
+                  Foto Sampul · {COVER_ASPECT_LABEL}
+                </span>
+                {processingCover && (
+                  <span className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-white/70 text-xs font-semibold text-gray-700">
+                    Memproses...
+                  </span>
+                )}
+                {coverPreview || galleryPreviews[0] ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={coverPreview || galleryPreviews[0]}
+                    alt="Foto sampul"
+                    className={`absolute inset-0 w-full h-full object-cover z-10 ${coverPreview ? "" : "opacity-60"}`}
+                  />
+                ) : (
+                  <>
+                    <ImageIcon className="w-6 h-6 text-gray-500 mb-2" />
+                    <span className="text-[10px] font-medium text-gray-500">Pilih Sampul</span>
+                  </>
+                )}
+                <div className="absolute inset-0 bg-gray-900/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-10 pointer-events-none">
+                  <span className="text-white text-xs font-bold">{coverPreview ? "Ganti Sampul" : "Pasang Sampul"}</span>
+                </div>
+              </div>
+
+              <div className="border-t border-gray-100 pt-4">
+                <p className="text-sm font-semibold text-gray-900">Foto Galeri</p>
+                <p className="mt-0.5 text-xs text-gray-600">Maksimal {MAX_PHOTOS} foto, ukuran dan orientasi bebas.</p>
+              </div>
               <div className="grid grid-cols-2 gap-3">
-                {[0, 1, 2, 3, 4, 5].map((index) => {
+                {Array.from({ length: MAX_PHOTOS }, (_, index) => index).map((index) => {
                   const savedImage = galleryUrls[index];
                   // Pakai URL lokal lebih dulu supaya kotak berubah seketika.
                   const previewImage = galleryPreviews[index] || savedImage;
+                  // Server menyimpan foto berurutan tanpa celah, jadi slot diisi berurutan
+                  // supaya posisi foto tidak bergeser setelah tersimpan.
+                  const filledCount = galleryPreviews.filter(Boolean).length;
+                  const locked = !previewImage && index > filledCount;
+                  if (locked) {
+                    return (
+                      <div key={`gallery-${index}`} aria-hidden="true" className="aspect-[4/3] rounded-xl border-2 border-dashed border-gray-200 bg-gray-50/50" />
+                    );
+                  }
                   return (
                     <div key={`gallery-${index}`} className="relative group aspect-[4/3] rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 flex flex-col items-center justify-center overflow-hidden hover:bg-gray-100 transition-colors">
-                      <input 
-                        type="file" 
-                        name={`galleryImage${index}`} 
+                      {/* Tanpa name: foto yang sudah diproses dikirim lewat antrean, bukan berkas mentah dari input. */}
+                      <input
+                        type="file"
                         accept={PHOTO_ACCEPT}
+                        aria-label={`Pilih foto galeri ${index + 1}`}
+                        disabled={processingSlot === index}
                         onChange={(event) => {
-                          handleGalleryFile(index, event.target.files?.[0] ?? null);
-                          handleFieldChange();
+                          const file = event.target.files?.[0] ?? null;
+                          // Dikosongkan agar memilih berkas yang sama lagi tetap terdeteksi.
+                          event.target.value = "";
+                          void handleGalleryFile(index, file);
                         }}
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
                       />
+                      {processingSlot === index && (
+                        <span className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-white/70 text-xs font-semibold text-gray-700">
+                          Memproses...
+                        </span>
+                      )}
                       {savedImage && (
                         <input type="hidden" name={`existingGalleryUrl${index}`} value={savedImage} />
                       )}

@@ -24,6 +24,8 @@ import { StepFotoFasilitas } from "@/components/dashboard/onboarding/StepFotoFas
 import { removeSkuDocument, uploadSkuDocument } from "@/lib/sku-document";
 import {
   buildPayload,
+  photoFiles,
+  splitPhotoUrls,
   initialForm,
   stepTitles,
   validateStep,
@@ -169,7 +171,7 @@ export default function DaftarKosCabangPage() {
       setProgress("Mengunggah bukti SKU...");
       uploadedSkuDocument = await uploadSkuDocument(supabase, user.id, skuFile);
 
-      const files = [...form.photos.building, ...form.photos.common, ...form.photos.street];
+      const files = photoFiles(form);
       const urls: string[] = [];
 
       if (files.length) {
@@ -184,7 +186,8 @@ export default function DaftarKosCabangPage() {
       }
 
       setProgress("Menyimpan data cabang kos...");
-      const result = await setupBoardingHouse(buildPayload(form, urls, uploadedSkuDocument));
+      const { coverUrl, galleryUrls } = splitPhotoUrls(form, urls);
+      const result = await setupBoardingHouse(buildPayload(form, galleryUrls, uploadedSkuDocument, coverUrl));
 
       if (result.error) {
         if (uploaded.length) await supabase.storage.from("tenant-assets").remove(uploaded);

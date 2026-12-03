@@ -11,6 +11,8 @@ import { StepKamar } from "@/components/dashboard/onboarding/StepKamar";
 import { StepFotoFasilitas } from "@/components/dashboard/onboarding/StepFotoFasilitas";
 import {
   buildPayload,
+  photoFiles,
+  splitPhotoUrls,
   stepTitles,
   validateStep,
   type Errors,
@@ -126,10 +128,10 @@ export function TenantRevisionWizard({
       }
     }
 
-    const files = [...form.photos.building, ...form.photos.common, ...form.photos.street];
-    if (form.existingPhotos.length + files.length > 6) {
+    const files = photoFiles(form);
+    if (form.existingPhotos.length + form.photos.other.length > 6) {
       setStep(2);
-      showErrors({ photos: "Maksimal 6 foto termasuk foto yang sudah tersimpan." });
+      showErrors({ photos: "Maksimal 6 foto Galeri termasuk foto yang sudah tersimpan." });
       return;
     }
 
@@ -164,7 +166,9 @@ export function TenantRevisionWizard({
       }
 
       setProgress("Menyimpan perbaikan data kos...");
-      const payload = buildPayload(form, [...form.existingPhotos, ...newPhotoUrls], skuPath);
+      // Sampul dan Galeri terpisah. Sampul baru menggantikan sampul tersimpan; tanpa keduanya, sampul dihapus.
+      const { coverUrl, galleryUrls } = splitPhotoUrls(form, newPhotoUrls);
+      const payload = buildPayload(form, [...form.existingPhotos, ...galleryUrls], skuPath, coverUrl ?? form.existingCover);
       const result = await resubmitTenantRevision(tenantId, payload);
       if (!result.success) throw new Error(result.error);
       setSubmitted(true);

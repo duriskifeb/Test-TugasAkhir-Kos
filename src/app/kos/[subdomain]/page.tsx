@@ -13,7 +13,7 @@ import { TenantHero } from "./TenantHero";
 import { looks, toTemplateStyle } from "./looks";
 import { KosMap } from "@/components/KosMap";
 import { PublicNavbar } from "@/components/PublicNavbar";
-import { facilityGroups, parseFacilities, parseRules, rulesToLines } from "@/lib/kos-options";
+import { facilityGroups, heroImageUrl as coverImageUrl, parseFacilities, parseRules, rulesToLines } from "@/lib/kos-options";
 import { kosContact, waLink } from "@/lib/rent";
 import { absoluteUrl, SITE_NAME, trimForTitle } from "@/lib/seo";
 
@@ -189,10 +189,13 @@ export default async function PublicTenantPage(props: {
   const gallerySection =
     (sections?.find((s) => s.section_type === "gallery")?.content as any) ?? { title: "Galeri Foto", images: [] };
 
-  // Foto hero memakai foto galeri yang sudah diunggah pemilik, supaya tidak perlu kolom baru di database.
-  const heroImageUrl: string | undefined = Array.isArray(gallerySection.images)
-    ? gallerySection.images.map((img: { url?: unknown }) => img?.url).find((url: unknown) => typeof url === "string" && url.length > 0)
-    : undefined;
+  // Gambar pembuka memakai foto sampul (konten hero). Kos lama yang belum punya sampul
+  // tetap memakai foto galeri pertama sampai pemilik memasang sampul di Website Builder.
+  const heroImageUrl: string | undefined =
+    coverImageUrl(heroSection) ??
+    (Array.isArray(gallerySection.images)
+      ? gallerySection.images.map((img: { url?: unknown }) => img?.url).find((url: unknown) => typeof url === "string" && url.length > 0)
+      : undefined);
 
   // Informasi kos dari pendaftaran (lokasi, fasilitas, peraturan). JSON dari database dibaca lewat penyaring.
   const facilities = parseFacilities(tenant.facilities);

@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { defaultRules, parseFacilities, parseRules, type TenantType } from "@/lib/kos-options";
+import { defaultRules, heroImageUrl, parseFacilities, parseRules, type TenantType } from "@/lib/kos-options";
 import { emptyRoomType, initialForm, type WizardForm } from "@/components/dashboard/onboarding/types";
 import { facilityList, groupByType } from "@/lib/room-map";
 import { TenantRevisionWizard } from "./TenantRevisionWizard";
@@ -41,6 +41,7 @@ export default async function TenantRevisionPage({ params }: { params: Promise<{
     { data: rooms, error: roomsError },
     { data: gallery, error: galleryError },
     { data: skuLink, error: skuLinkError },
+    { data: heroRows },
   ] = await Promise.all([
     supabase
       .from("rooms")
@@ -54,6 +55,7 @@ export default async function TenantRevisionPage({ params }: { params: Promise<{
           .from("tenant-documents")
           .createSignedUrl(tenant.sku_document_path, 3600)
       : Promise.resolve({ data: null, error: null }),
+    supabase.from("page_sections").select("content").eq("tenant_id", tenantId).eq("section_type", "hero").limit(1),
   ]);
   if (roomsError || galleryError) {
     console.error("Gagal memuat kamar atau foto kos untuk revisi:", roomsError ?? galleryError);
@@ -92,6 +94,7 @@ export default async function TenantRevisionPage({ params }: { params: Promise<{
     locationConfirmed: false,
     roomTypes: roomTypes.length ? roomTypes : [emptyRoomType],
     existingPhotos,
+    existingCover: heroImageUrl(heroRows?.[0]?.content),
     facilities: parseFacilities(tenant.facilities),
     rules: parseRules(tenant.rules) ?? defaultRules,
     description: tenant.description ?? "",

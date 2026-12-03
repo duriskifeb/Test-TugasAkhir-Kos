@@ -11,7 +11,7 @@ import { StepDataKos } from "./onboarding/StepDataKos";
 import { StepKamar } from "./onboarding/StepKamar";
 import { StepFotoFasilitas } from "./onboarding/StepFotoFasilitas";
 import { KosSavedDialog } from "./onboarding/KosSavedDialog";
-import { buildPayload, initialForm, stepTitles, validateStep, type Errors, type WizardForm } from "./onboarding/types";
+import { buildPayload, initialForm, photoFiles, splitPhotoUrls, stepTitles, validateStep, type Errors, type WizardForm } from "./onboarding/types";
 
 const LAST_STEP = stepTitles.length - 1;
 
@@ -118,7 +118,7 @@ export function OnboardingWizard({
       setProgress("Mengunggah bukti SKU...");
       uploadedSkuDocument = await uploadSkuDocument(supabase, user.id, skuFile);
 
-      const files = [...form.photos.building, ...form.photos.common, ...form.photos.street];
+      const files = photoFiles(form);
       const urls: string[] = [];
 
       if (files.length) {
@@ -135,7 +135,8 @@ export function OnboardingWizard({
       }
 
       setProgress("Menyimpan data kos...");
-      const result = await setupBoardingHouse(buildPayload(form, urls, uploadedSkuDocument));
+      const { coverUrl, galleryUrls } = splitPhotoUrls(form, urls);
+      const result = await setupBoardingHouse(buildPayload(form, galleryUrls, uploadedSkuDocument, coverUrl));
 
       if (result.error) {
         if (uploaded.length) await supabase.storage.from("tenant-assets").remove(uploaded);

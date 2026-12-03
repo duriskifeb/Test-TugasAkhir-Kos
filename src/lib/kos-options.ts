@@ -208,17 +208,41 @@ export function rulesToLines(r: Rules): string[] {
 
 // ---------------------------------------------------------------- foto
 
+/**
+ * Foto sampul hanya untuk gambar pembuka (hero) di atas halaman kos. Tersimpan di konten hero
+ * (`imageUrl`), terpisah dari Galeri, jadi mengganti salah satunya tidak mengubah yang lain.
+ */
+export const COVER_ASPECT_LABEL = "4:3";
+export const COVER_ASPECT = 4 / 3;
+/** Rentang rasio sampul yang diterima tanpa dipotong (sekitar 5:4 sampai 16:9). */
+export const COVER_ASPECT_RANGE = [1.25, 1.8] as const;
+
+/** Jumlah foto Galeri, sama di pendaftaran kos dan Website Builder. */
+export const MAX_PHOTOS = 6;
+
 export const photoCategories = [
-  { id: "building", title: "Foto Bangunan Kos", hint: "Perlihatkan bangunan kos secara keseluruhan sebagai foto utama." },
-  { id: "common", title: "Foto Fasilitas Bersama", hint: "Tunjukkan suasana di dalam dengan cahaya terang agar terlihat jelas." },
-  { id: "street", title: "Foto Bangunan dari Jalan", hint: "Perlihatkan lingkungan di depan kos kepada calon penyewa." },
+  {
+    id: "cover",
+    title: "Foto Sampul (Lanskap)",
+    hint: `Gambar pembuka di bagian atas halaman kos, terpisah dari Galeri. Disarankan lanskap ${COVER_ASPECT_LABEL}, misalnya 1600 × 1200 piksel. Foto dengan rasio lain dipotong otomatis di bagian tengah.`,
+    max: 1,
+  },
+  {
+    id: "other",
+    title: "Foto Galeri",
+    hint: "Bebas: bangunan, fasilitas bersama, kamar, atau lingkungan sekitar. Ukuran dan orientasi apa pun diterima.",
+    max: MAX_PHOTOS,
+  },
 ] as const;
 
 export type PhotoCategoryId = (typeof photoCategories)[number]["id"];
 
-/** Total foto yang didukung Galeri Website Builder. */
-export const MAX_PHOTOS = 6;
-export const MAX_PHOTOS_PER_CATEGORY = 2;
+/** Alamat foto sampul dari konten hero, atau null bila belum ada. */
+export function heroImageUrl(content: unknown): string | null {
+  if (!content || typeof content !== "object" || !("imageUrl" in content)) return null;
+  const url = (content as { imageUrl?: unknown }).imageUrl;
+  return typeof url === "string" && /^https?:\/\//.test(url) ? url : null;
+}
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 /** Sisi terpanjang foto setelah diperkecil. Foto dengan orientasi apa pun diterima. */
 export const PHOTO_MAX_SIDE = 1600;
@@ -256,7 +280,10 @@ export type KosPayload = {
   facilities: Facilities;
   rules: Rules;
   highlights: string[];
+  /** Foto Galeri saja. */
   photos: string[];
+  /** Foto sampul (gambar pembuka). Disimpan di konten hero, terpisah dari Galeri. */
+  cover_url: string | null;
   room_types: {
     type: string;
     tenant_type: TenantType;

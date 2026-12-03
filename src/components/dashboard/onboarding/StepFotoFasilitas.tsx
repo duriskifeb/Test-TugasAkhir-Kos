@@ -6,7 +6,6 @@ import { ImagePlus, Sparkles, X } from "lucide-react";
 import { Choice, Counter, Field, Group, SectionTitle } from "./fields";
 import {
   MAX_PHOTOS,
-  MAX_PHOTOS_PER_CATEGORY,
   PHOTO_ACCEPT,
   facilitySections,
   generateDescription,
@@ -61,74 +60,85 @@ function ExistingPhoto({ url, onRemove }: { url: string; onRemove: () => void })
 function PhotoPicker({ form, set }: Pick<StepProps, "form" | "set">) {
   const [message, setMessage] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
-  const total = form.existingPhotos.length + Object.values(form.photos).reduce((n, list) => n + list.length, 0);
+  // Sampul dan Galeri dihitung terpisah: 1 sampul + MAX_PHOTOS foto Galeri.
+  const galleryTotal = form.existingPhotos.length + form.photos.other.length;
 
   // Setiap foto diperiksa isinya lalu digambar ulang ke JPEG sebelum masuk daftar (lihat src/lib/photo.ts).
+  // Foto sampul juga dipotong ke rasio lanskap bila rasionya jauh berbeda.
   async function add(category: PhotoCategoryId, files: FileList | null) {
     if (!files) return;
-    const current = form.photos[category];
+    const isCover = category === "cover";
+    // Sampul hanya satu: memilih foto baru menggantikan sampul sebelumnya.
+    const current = isCover ? [] : form.photos.other;
+    const room = isCover ? 1 : MAX_PHOTOS - galleryTotal;
     const accepted: File[] = [];
     let note: string | null = null;
     setProcessing(true);
     setMessage(null);
     for (const file of Array.from(files)) {
-      if (current.length + accepted.length >= MAX_PHOTOS_PER_CATEGORY) {
-        note = `Maksimal ${MAX_PHOTOS_PER_CATEGORY} foto per kategori.`;
-        break;
-      }
-      if (total + accepted.length >= MAX_PHOTOS) {
-        note = `Maksimal ${MAX_PHOTOS} foto, sesuai Galeri Website Builder.`;
+      if (accepted.length >= room) {
+        if (!isCover) note = `Maksimal ${MAX_PHOTOS} foto Galeri, termasuk foto yang sudah tersimpan.`;
         break;
       }
       try {
-        accepted.push(await preparePhoto(file));
+        accepted.push(await preparePhoto(file, { cover: isCover }));
       } catch (err) {
         note = err instanceof PhotoError ? err.message : `${file.name} tidak bisa diproses.`;
       }
     }
     setProcessing(false);
     setMessage(note);
-    if (accepted.length) set({ photos: { ...form.photos, [category]: [...current, ...accepted] } });
+    if (!accepted.length) return;
+    // Sampul baru menggantikan sampul tersimpan (saat revisi).
+    set(isCover
+      ? { photos: { ...form.photos, cover: accepted }, existingCover: null }
+      : { photos: { ...form.photos, other: [...current, ...accepted] } });
   }
 
   return (
     <div className="space-y-4">
-      <SectionTitle>Foto Fasilitas dan Bangunan Kos</SectionTitle>
+      <SectionTitle>Foto Kos</SectionTitle>
       <p className="text-sm text-gray-600">
-        Foto yang jelas dan terang membuat halaman kos lebih menarik. Foto tampil di Galeri halaman publik. Opsional,
-        maksimal {MAX_PHOTOS_PER_CATEGORY} foto per kategori, format JPG, PNG, atau WebP, dan 5 MB per foto.
+        Foto yang jelas dan terang membuat halaman kos lebih menarik. Opsional: 1 foto sampul dan maksimal {MAX_PHOTOS} foto
+        Galeri, format JPG, PNG, atau WebP, dan 5 MB per foto. Sampul dan Galeri terpisah, dan keduanya bisa diganti nanti di
+        Website Builder.
       </p>
       <p className="text-xs text-gray-600">
         Foto diperkecil otomatis, dan data tersembunyi di dalam foto (termasuk lokasi GPS) dihapus sebelum diunggah.
       </p>
-      {form.existingPhotos.length > 0 && (
-        <div className="rounded-xl border border-gray-200 p-4">
-          <p className="text-sm font-medium text-gray-800">Foto yang sudah tersimpan</p>
-          <div className="mt-3 flex flex-wrap gap-3">
-            {form.existingPhotos.map((url) => (
-              <ExistingPhoto key={url} url={url} onRemove={() => set({ existingPhotos: form.existingPhotos.filter((photo) => photo !== url) })} />
-            ))}
-          </div>
-        </div>
-      )}
       {photoCategories.map((cat) => {
         const list = form.photos[cat.id];
         const inputId = `ob-photo-${cat.id}`;
+        const isCover = cat.id === "cover";
+        const saved = isCover ? (form.existingCover ? [form.existingCover] : []) : form.existingPhotos;
+        const canAdd = isCover || galleryTotal < MAX_PHOTOS;
         return (
           <div key={cat.id} className="rounded-xl border border-gray-200 p-4">
-            <p className="text-sm font-medium text-gray-800">{cat.title}</p>
+            <p className="text-sm font-medium text-gray-800">
+              {cat.title}
+              {!isCover && <span className="ml-1 text-xs font-normal text-gray-600">({galleryTotal}/{MAX_PHOTOS})</span>}
+            </p>
             <p className="mt-0.5 text-xs text-gray-600">{cat.hint}</p>
             <div className="mt-3 flex flex-wrap items-center gap-3">
+              {saved.map((url) => (
+                <ExistingPhoto
+                  key={url}
+                  url={url}
+                  onRemove={() =>
+                    set(isCover ? { existingCover: null } : { existingPhotos: form.existingPhotos.filter((photo) => photo !== url) })
+                  }
+                />
+              ))}
               {list.map((file, i) => (
                 <Thumb key={`${file.name}-${file.lastModified}-${i}`} file={file} onRemove={() => set({ photos: { ...form.photos, [cat.id]: list.filter((_, idx) => idx !== i) } })} />
               ))}
-              {list.length < MAX_PHOTOS_PER_CATEGORY && (
+              {canAdd && (
                 <>
                   <input
                     id={inputId}
                     type="file"
                     accept={PHOTO_ACCEPT}
-                    multiple
+                    multiple={!isCover}
                     disabled={processing}
                     className="sr-only peer"
                     onChange={(e) => {
@@ -144,7 +154,7 @@ function PhotoPicker({ form, set }: Pick<StepProps, "form" | "set">) {
                     }`}
                   >
                     <ImagePlus className="size-4" />
-                    {processing ? "Memproses..." : "Tambah Foto"}
+                    {processing ? "Memproses..." : isCover && (list.length || saved.length) ? "Ganti Sampul" : isCover ? "Pilih Sampul" : "Tambah Foto"}
                   </label>
                 </>
               )}

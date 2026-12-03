@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { detectImageFormat } from "@/lib/photo";
+import { heroImageUrl } from "@/lib/kos-options";
 import type { Json } from "@/types/database.types";
 
 type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
@@ -57,23 +58,23 @@ export async function saveWebsiteSettings(formData: FormData) {
     return { error: "Unauthorized" };
   }
 
-  // 1. Ambil tenant dengan dukungan multi-cabang (cookie)
-  const { data: allTenants } = await supabase
-    .from("tenants")
-    .select("id, subdomain")
-    .eq("owner_id", user.id);
-
-  if (!allTenants || allTenants.length === 0) {
-    return { error: "Kos belum terdaftar." };
+  // 1. Simpan ke kos yang sedang dibuka di builder. Builder mengirim ID-nya sendiri,
+  // dan server memastikan kos itu milik pengguna. Tanpa ini, pemilik dengan beberapa
+  // cabang bisa menyimpan ke cabang lain, sehingga preview kembali ke data lama.
+  const tenantId = formData.get("tenantId");
+  if (typeof tenantId !== "string" || !tenantId) {
+    return { error: "Kos yang sedang diedit tidak dikenali. Muat ulang halaman." };
   }
 
-  const { cookies } = await import("next/headers");
-  const cookieStore = await cookies();
-  const savedTenantId = cookieStore.get('active_tenant_id')?.value;
+  const { data: tenant } = await supabase
+    .from("tenants")
+    .select("id, subdomain")
+    .eq("id", tenantId)
+    .eq("owner_id", user.id)
+    .maybeSingle();
 
-  let tenant = allTenants[0];
-  if (savedTenantId) {
-    tenant = allTenants.find((item) => item.id === savedTenantId) ?? tenant;
+  if (!tenant) {
+    return { error: "Kos ini tidak ditemukan di akun Anda. Muat ulang halaman." };
   }
 
   const saveErrors: string[] = [];
@@ -94,10 +95,51 @@ export async function saveWebsiteSettings(formData: FormData) {
   const layoutOrderStr = formData.get("layoutOrder") as string;
   const layoutOrder = layoutOrderStr ? layoutOrderStr.split(",") : ["hero", "rooms", "features", "gallery"];
 
+  // Hanya JPG, PNG, dan WebP sampai 5 MB. Jenis berkas ditentukan dari isinya,
+  // bukan dari nama atau tipe kiriman, dan nama berkas dibuat sendiri.
+  const IMAGE_TYPE = { jpeg: { ext: "jpg", mime: "image/jpeg" }, png: { ext: "png", mime: "image/png" }, webp: { ext: "webp", mime: "image/webp" } } as const;
+  const rejected: string[] = [];
+
+  async function uploadImage(file: File): Promise<string | null> {
+    const format = file.size <= 5 * 1024 * 1024 ? await detectImageFormat(file) : null;
+    if (!format) {
+      rejected.push(file.name);
+      return null;
+    }
+    const { ext, mime } = IMAGE_TYPE[format];
+    // Folder pertama harus id pengguna, sama seperti unggahan pendaftaran kos yang sudah berhasil.
+    // Kebijakan Storage dan validasi foto saat revisi kos sama-sama memeriksa folder ini.
+    const fileName = `${user!.id}/builder/${tenant!.id}/${crypto.randomUUID()}.${ext}`;
+    const { error: uploadError } = await supabase.storage
+      .from("tenant-assets")
+      .upload(fileName, file, { contentType: mime });
+    if (uploadError) {
+      console.error("Website Builder: unggah foto gagal:", uploadError);
+      rejected.push(`${file.name} (${uploadError.message})`);
+      return null;
+    }
+    return supabase.storage.from("tenant-assets").getPublicUrl(fileName).data.publicUrl;
+  }
+
+  // Foto sampul (gambar pembuka) disimpan di konten hero, terpisah dari Galeri.
+  // Sampul lama dibaca dari database, bukan dari kiriman browser, supaya tidak terhapus
+  // atau tertukar saat menyimpan bagian lain.
+  const { data: heroRows } = await supabase
+    .from("page_sections")
+    .select("content")
+    .eq("tenant_id", tenant.id)
+    .eq("section_type", "hero");
+  let heroImage = heroRows?.map((row) => heroImageUrl(row.content)).find(Boolean) ?? null;
+  const coverFile = formData.get("heroImage");
+  if (coverFile instanceof File && coverFile.size > 0) {
+    heroImage = (await uploadImage(coverFile)) ?? heroImage;
+  }
+
   const heroContent = {
     title: formData.get("heroTitle") as string,
     subtitle: formData.get("heroSubtitle") as string,
     ctaText: formData.get("heroCtaText") as string,
+    ...(heroImage ? { imageUrl: heroImage } : {}),
   };
 
   const heroError = await upsertSection(supabase, {
@@ -144,44 +186,16 @@ export async function saveWebsiteSettings(formData: FormData) {
   // 6. Gallery section
   const galleryImages: Array<{ url: string }> = [];
   const MAX_IMAGES = 6;
-  // Hanya JPG, PNG, dan WebP sampai 5 MB. Jenis berkas ditentukan dari isinya,
-  // bukan dari nama atau tipe kiriman, dan nama berkas dibuat sendiri.
-  const IMAGE_TYPE = { jpeg: { ext: "jpg", mime: "image/jpeg" }, png: { ext: "png", mime: "image/png" }, webp: { ext: "webp", mime: "image/webp" } } as const;
-  const rejected: string[] = [];
 
   for (let i = 0; i < MAX_IMAGES; i++) {
     const file = formData.get(`galleryImage${i}`) as File | null;
     const existingUrl = formData.get(`existingGalleryUrl${i}`) as string | null;
 
     if (file && file.size > 0) {
-      const format = file.size <= 5 * 1024 * 1024 ? await detectImageFormat(file) : null;
-      let uploaded = false;
-
-      if (format) {
-        const { ext, mime } = IMAGE_TYPE[format];
-        const fileName = `${tenant.id}/${crypto.randomUUID()}.${ext}`;
-        const { data: uploadData, error: uploadError } = await supabase.storage
-          .from('tenant-assets')
-          .upload(fileName, file, { contentType: mime });
-
-        if (!uploadError && uploadData) {
-          const { data: { publicUrl } } = supabase.storage
-            .from('tenant-assets')
-            .getPublicUrl(fileName);
-          galleryImages.push({ url: publicUrl });
-          uploaded = true;
-        } else if (uploadError) {
-          rejected.push(`${file.name} (${uploadError.message})`);
-        }
-      }
-
-      if (!uploaded) {
-        // Foto baru ditolak: pertahankan foto lama di slot itu dan beri tahu pemilik.
-        if (!format || !rejected.some((name) => name.startsWith(`${file.name} (`))) {
-          rejected.push(file.name);
-        }
-        if (existingUrl) galleryImages.push({ url: existingUrl });
-      }
+      const uploadedUrl = await uploadImage(file);
+      // Foto baru ditolak: pertahankan foto lama di slot itu dan beri tahu pemilik.
+      if (uploadedUrl) galleryImages.push({ url: uploadedUrl });
+      else if (existingUrl) galleryImages.push({ url: existingUrl });
     } else if (existingUrl) {
       galleryImages.push({ url: existingUrl });
     }
@@ -205,9 +219,11 @@ export async function saveWebsiteSettings(formData: FormData) {
   const galleryUrls = galleryImages.map((image) => image.url);
   if (rejected.length) {
     return {
-      success: `Perubahan disimpan, tetapi foto ${rejected.join(", ")} tidak diunggah. Gunakan JPG, PNG, atau WebP maksimal 5 MB.`,
+      success: "Perubahan lain disimpan.",
+      photoError: `Foto ${rejected.join(", ")} gagal diunggah, jadi foto lama dipertahankan. Gunakan JPG, PNG, atau WebP maksimal 5 MB, lalu coba lagi.`,
       galleryUrls,
+      heroImageUrl: heroImage,
     };
   }
-  return { success: "Perubahan website berhasil disimpan!", galleryUrls };
+  return { success: "Perubahan website berhasil disimpan!", galleryUrls, heroImageUrl: heroImage };
 }

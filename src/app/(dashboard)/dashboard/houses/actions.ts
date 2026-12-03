@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import type { KosPayload } from "@/lib/kos-options";
+import { heroImageUrl, type KosPayload } from "@/lib/kos-options";
+import { isOwnCoverUrl, setHeroCover } from "@/lib/hero-cover";
 import type { Json } from "@/types/database.types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -82,6 +83,10 @@ export async function resubmitTenantRevision(
       payload.photos.some((photo) => typeof photo !== "string")) {
     return { success: false, error: "Daftar foto tidak valid. Maksimal 6 foto dapat dikirim." };
   }
+  const coverUrl = payload.cover_url ?? null;
+  if (coverUrl !== null && !isOwnCoverUrl(coverUrl, user.id)) {
+    return { success: false, error: "Foto sampul tidak valid. Silakan unggah ulang." };
+  }
   const skuDocumentPath = payload.sku_document_path;
   if (typeof skuDocumentPath !== "string" || skuDocumentPath.length > 255) {
     return { success: false, error: "Bukti SKU tidak valid. Silakan unggah ulang dokumen." };
@@ -139,10 +144,16 @@ export async function resubmitTenantRevision(
     .eq("tenant_id", tenantId)
     .eq("section_type", "gallery")
     .maybeSingle();
-  if (galleryError) {
-    console.error("Failed to load current tenant photos before revision:", galleryError);
+  const { data: heroRows, error: heroError } = await supabase
+    .from("page_sections")
+    .select("content")
+    .eq("tenant_id", tenantId)
+    .eq("section_type", "hero");
+  if (galleryError || heroError) {
+    console.error("Failed to load current tenant photos before revision:", galleryError ?? heroError);
     return { success: false, error: "Data foto kos gagal dimuat. Silakan coba kembali." };
   }
+  const oldCoverUrls = (heroRows ?? []).map((row) => heroImageUrl(row.content)).filter((url): url is string => !!url);
 
   const { error: updateError } = await supabase.rpc("resubmit_tenant_revision_types", {
     p_tenant_id: tenantId,
@@ -159,6 +170,11 @@ export async function resubmitTenantRevision(
     return { success: false, error: "Data revisi gagal dikirim. Silakan coba kembali." };
   }
 
+  // Sampul disimpan di konten hero, terpisah dari Galeri. null berarti sampul dihapus,
+  // dan halaman kos kembali memakai foto Galeri pertama.
+  const coverError = await setHeroCover(supabase, tenantId, coverUrl);
+  if (coverError) console.error("Failed to update tenant cover photo:", coverError);
+
   if (tenant.sku_document_path && tenant.sku_document_path !== skuDocumentPath) {
     const { error: removeError } = await supabase.storage
       .from("tenant-documents")
@@ -171,10 +187,12 @@ export async function resubmitTenantRevision(
   const oldPhotoUrls = ((gallery?.content as { images?: { url?: unknown }[] } | null)?.images ?? [])
     .map((image) => image?.url)
     .filter((url): url is string => typeof url === "string");
-  const newPhotoUrls = new Set(payload.photos);
+  // Foto yang masih dipakai di Galeri atau sebagai sampul tidak dihapus.
+  const keptPhotoUrls = new Set(coverError ? [...payload.photos, ...oldCoverUrls] : payload.photos);
+  if (coverUrl) keptPhotoUrls.add(coverUrl);
   const publicStoragePrefix = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/tenant-assets/${user.id}/`;
-  const removedPhotoPaths = oldPhotoUrls
-    .filter((url) => !newPhotoUrls.has(url) && url.startsWith(publicStoragePrefix))
+  const removedPhotoPaths = [...new Set([...oldPhotoUrls, ...oldCoverUrls])]
+    .filter((url) => !keptPhotoUrls.has(url) && url.startsWith(publicStoragePrefix))
     .map((url) => url.slice(publicStoragePrefix.length))
     .filter((path) => /^onboarding\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(path));
   if (removedPhotoPaths.length) {

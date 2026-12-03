@@ -47,6 +47,8 @@ export type WizardForm = {
   roomTypes: RoomTypeForm[];
   photos: Record<PhotoCategoryId, File[]>;
   existingPhotos: string[];
+  /** Sampul yang sudah tersimpan (hanya saat revisi). */
+  existingCover: string | null;
   facilities: Facilities;
   rules: Rules;
   description: string;
@@ -69,8 +71,9 @@ export const initialForm: WizardForm = {
   locationAccuracy: null,
   locationConfirmed: false,
   roomTypes: [emptyRoomType],
-  photos: { building: [], common: [], street: [] },
+  photos: { cover: [], other: [] },
   existingPhotos: [],
+  existingCover: null,
   facilities: {},
   rules: defaultRules,
   description: "",
@@ -80,6 +83,17 @@ export const initialForm: WizardForm = {
 export const roomCount = (roomTypes: RoomTypeForm[]) => roomTypes.reduce((total, t) => total + parseRoomNames(t.rooms).names.length, 0);
 
 /** Fasilitas kos yang disimpan: pilihan bersama ditambah gabungan fasilitas kamar semua tipe. */
+/** Foto baru yang akan diunggah: sampul (bila ada) lebih dulu, lalu foto Galeri. */
+export function photoFiles(form: WizardForm): File[] {
+  return [...form.photos.cover, ...form.photos.other];
+}
+
+/** Memisahkan alamat hasil unggah photoFiles menjadi alamat sampul baru dan alamat foto Galeri baru. */
+export function splitPhotoUrls(form: WizardForm, urls: string[]): { coverUrl: string | null; galleryUrls: string[] } {
+  const coverCount = form.photos.cover.length;
+  return { coverUrl: coverCount ? urls[0] ?? null : null, galleryUrls: urls.slice(coverCount) };
+}
+
 export function allFacilities(form: WizardForm): Facilities {
   const merged: Facilities = { ...form.facilities };
   for (const group of facilityGroups.filter((g) => roomGroupIds.includes(g.id))) {
@@ -93,7 +107,12 @@ export function allFacilities(form: WizardForm): Facilities {
 }
 
 /** Menyusun muatan untuk fungsi database dari isian wizard dan alamat foto yang sudah diunggah. */
-export function buildPayload(form: WizardForm, photoUrls: string[], skuDocumentPath: string): KosPayload {
+export function buildPayload(
+  form: WizardForm,
+  photoUrls: string[],
+  skuDocumentPath: string,
+  coverUrl: string | null = null,
+): KosPayload {
   const facilities = allFacilities(form);
   return {
     name: form.name.trim(),
@@ -110,6 +129,7 @@ export function buildPayload(form: WizardForm, photoUrls: string[], skuDocumentP
     rules: form.rules,
     highlights: highlightsFrom(facilities),
     photos: photoUrls,
+    cover_url: coverUrl,
     room_types: form.roomTypes.map((t) => ({
       type: t.type.trim(),
       tenant_type: t.tenantType as TenantType,

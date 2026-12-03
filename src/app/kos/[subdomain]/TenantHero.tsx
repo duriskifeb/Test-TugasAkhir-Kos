@@ -29,7 +29,7 @@ export function TenantHero({ template, title, subtitle, ctaText, imageUrl, edita
   const photo = (classes: string) =>
     imageUrl && (
       <div className={`aspect-[4/3] overflow-hidden bg-gray-100 ${classes}`}>
-        <PreviewImage imageKey="galleryImage0" src={imageUrl} alt="" aria-hidden className="size-full object-cover" />
+        <PreviewImage imageKey="heroImage" src={imageUrl} alt="" aria-hidden className="size-full object-cover" />
       </div>
     );
 
@@ -73,7 +73,7 @@ export function TenantHero({ template, title, subtitle, ctaText, imageUrl, edita
   if (imageUrl) {
     return (
       <div className="relative overflow-hidden bg-primary">
-        <PreviewImage imageKey="galleryImage0" src={imageUrl} alt="" aria-hidden className="absolute inset-0 size-full object-cover" />
+        <PreviewImage imageKey="heroImage" src={imageUrl} alt="" aria-hidden className="absolute inset-0 size-full object-cover" />
         <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/55 to-black/75" />
         <div className="relative mx-auto max-w-6xl px-5 py-24 text-center md:px-6 md:py-32">
           {text({

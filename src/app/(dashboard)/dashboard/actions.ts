@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentTenantId } from "@/lib/current-tenant";
 import { createClient } from "@/lib/supabase/server";
+import { isOwnCoverUrl, setHeroCover } from "@/lib/hero-cover";
 import type { KosPayload } from "@/lib/kos-options";
 import type { Json } from "@/types/database.types";
 
@@ -28,7 +29,19 @@ export async function setupBoardingHouse(payload: KosPayload): Promise<{ error?:
     return { error: "Fitur bukti SKU belum siap. Jalankan migrasi database terbaru sebelum mendaftarkan kos." };
   }
 
-  const { error } = await supabase.rpc("setup_boarding_house_types", { p_data: payload as unknown as Json });
+  const coverUrl = payload.cover_url ?? null;
+  if (coverUrl !== null && !isOwnCoverUrl(coverUrl, user.id)) {
+    return { error: "Foto sampul tidak valid. Silakan unggah ulang." };
+  }
+
+  const { data: tenantId, error } = await supabase.rpc("setup_boarding_house_types", { p_data: payload as unknown as Json });
+
+  // Sampul disimpan di konten hero, terpisah dari Galeri. Kos sudah terdaftar, jadi kegagalan di sini
+  // tidak membatalkan pendaftaran: sampul bisa dipasang lagi lewat Website Builder.
+  if (!error && coverUrl && typeof tenantId === "string") {
+    const coverError = await setHeroCover(supabase, tenantId, coverUrl);
+    if (coverError) console.error("Gagal memasang foto sampul:", coverError);
+  }
 
   if (error) {
     console.error("Gagal mendaftarkan kos:", error);
