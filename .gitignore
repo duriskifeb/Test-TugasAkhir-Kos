@@ -13,6 +13,13 @@
 # testing
 /coverage
 
+# pengujian Fase 4 (Cypress & k6) — hasil dan kredensial tidak boleh masuk repo
+/cypress/screenshots/
+/cypress/videos/
+/cypress/.tmp/
+cypress.env.json
+/k6/hasil-*.json
+
 # next.js
 /.next/
 /out/
