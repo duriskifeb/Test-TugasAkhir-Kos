@@ -18,6 +18,8 @@ export async function updateTenantProfile(formData: FormData) {
     const address = formData.get("address") as string;
     const description = formData.get("description") as string;
     const subdomain = formData.get("subdomain") as string;
+    const rentDailyEnabled = formData.get("rent_daily_enabled") !== "0";
+    const rentWeeklyEnabled = formData.get("rent_weekly_enabled") !== "0";
 
     // Koordinat opsional: bila tidak dikirim, data lama tidak ikut ditimpa.
     // Bila salah satu dikirim, keduanya wajib ada agar titiknya tidak ambigu.
@@ -103,6 +105,8 @@ export async function updateTenantProfile(formData: FormData) {
             address: address,
             description: description,
             subdomain: formattedSubdomain,
+            rent_daily_enabled: rentDailyEnabled,
+            rent_weekly_enabled: rentWeeklyEnabled,
             ...coordinates,
         })
         .eq("id", id);

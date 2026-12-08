@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, Save } from "lucide-react";
 import { RupiahInput } from "@/components/ui/RupiahInput";
 import { periodPrice, type RentPeriod } from "@/lib/rent";
@@ -26,15 +26,16 @@ type RoomFormProps = {
   };
   /** Jumlah kamar lain bertipe sama, untuk pilihan "terapkan sekaligus". */
   sameTypeCount?: number;
+  rentDailyEnabled?: boolean;
+  rentWeeklyEnabled?: boolean;
 };
 
 const sizeOptions = Array.from({ length: 15 }, (_, i) => 3 + i * 0.5);
 
 const periods = [
-  { key: "price_daily", period: "harian", label: "Harga Harian" },
-  { key: "price_weekly", period: "mingguan", label: "Harga Mingguan" },
-  { key: "price_yearly", period: "tahunan", label: "Harga Tahunan" },
-] as const satisfies readonly { key: string; period: RentPeriod; label: string }[];
+  { key: "price_daily", period: "harian", label: "Harga per Hari", unit: "hari" },
+  { key: "price_weekly", period: "mingguan", label: "Harga per Minggu", unit: "minggu" },
+] as const satisfies readonly { key: string; period: RentPeriod; label: string; unit: string }[];
 
 type PeriodKey = (typeof periods)[number]["key"];
 
@@ -48,23 +49,30 @@ const digits = (value: number | null | undefined) => (value ? String(Math.round(
 const chip = "rounded-lg border px-3 py-2 text-sm font-medium transition-colors";
 
 // Form kamar yang dipakai bersama halaman tambah dan halaman ubah.
-export function RoomForm({ action, submitLabel, room, sameTypeCount = 0 }: RoomFormProps) {
+export function RoomForm({ action, submitLabel, room, sameTypeCount = 0, rentDailyEnabled = true, rentWeeklyEnabled = true }: RoomFormProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [name, setName] = useState(room?.name ?? "");
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [error]);
+  const [names, setNames] = useState<string[]>([room?.name ?? ""]);
+  const isBulk = !room;
   const [price, setPrice] = useState(digits(room?.price) ?? "");
-  // undefined = otomatis dari harga bulanan; selain itu diisi sendiri.
-  const [custom, setCustom] = useState<Partial<Record<PeriodKey, string>>>(() => ({
-    price_daily: digits(room?.price_daily),
-    price_weekly: digits(room?.price_weekly),
-    price_yearly: digits(room?.price_yearly),
+  // Harga harian/mingguan diisi manual per satuan (per hari/per minggu).
+  // Jika belum pernah diisi, isi awal pakai hitungan dari harga bulanan agar mudah disesuaikan.
+  const [periodValues, setPeriodValues] = useState<Record<PeriodKey, string>>(() => ({
+    price_daily: digits(room?.price_daily) ?? (room?.price ? String(periodPrice({ price: Number(room.price) }, "harian")) : ""),
+    price_weekly: digits(room?.price_weekly) ?? (room?.price ? String(periodPrice({ price: Number(room.price) }, "mingguan")) : ""),
   }));
   const [facilities, setFacilities] = useState<string[]>(
     Array.isArray(room?.facilities) ? (room.facilities as string[]) : [],
   );
   const [newFacility, setNewFacility] = useState("");
 
-  const preview = !room && name.trim() ? parseRoomNames(name) : null;
+  const nameValue = names.map((n) => n.trim()).filter(Boolean).join(", ");
+  const preview = null; // input per kamar, tidak pakai koma/rentang
 
   const toggleFacility = (item: string) => {
     const opposite = item === "K. Mandi Dalam" ? "K. Mandi Luar" : item === "K. Mandi Luar" ? "K. Mandi Dalam" : null;
@@ -117,31 +125,56 @@ export function RoomForm({ action, submitLabel, room, sameTypeCount = 0 }: RoomF
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div className="md:col-span-2">
-            <label htmlFor="room-name" className="mb-2 block text-sm font-bold text-gray-700">
+            <label className="mb-2 block text-sm font-bold text-gray-700">
               Nomor / Nama Kamar <span className="text-red-500">*</span>
             </label>
-            <input
-              id="room-name"
-              type="text"
-              name="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={room ? "Contoh: 101" : "Contoh: 101, 102, 103 atau 101-120"}
-              required
-              aria-describedby="room-name-hint"
-              autoComplete="off"
-              className="field"
-            />
+            <div className="space-y-2">
+              {names.map((value, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <input
+                    id={index === 0 ? "room-name" : `room-name-${index}`}
+                    type="text"
+                    value={value}
+                    onChange={(e) => {
+                      const next = [...names];
+                      next[index] = e.target.value;
+                      setNames(next);
+                    }}
+                    placeholder={room ? "Contoh: 101" : index === 0 ? "Contoh: 101" : `Contoh: ${102 + index - 1}`}
+                    required={index === 0}
+                    aria-label={names.length > 1 ? `Nomor kamar ${index + 1}` : "Nomor / Nama Kamar"}
+                    aria-describedby={index === 0 ? "room-name-hint" : undefined}
+                    autoComplete="off"
+                    className="field"
+                  />
+                  {isBulk && names.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setNames(names.filter((_, i) => i !== index))}
+                      className="btn btn-secondary shrink-0 px-3"
+                      aria-label={`Hapus kamar ${index + 1}`}
+                    >
+                      Hapus
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <input type="hidden" name="name" value={nameValue} />
             <p id="room-name-hint" className="mt-1 text-xs text-gray-600">
               {room
                 ? "Tulis seperti yang tertera di pintu kamar."
-                : "Tulis seperti di pintu kamar. Beberapa kamar sekaligus: pisahkan dengan koma, atau pakai rentang seperti A1-A5."}
+                : "Isi satu kamar per kolom. Untuk menambah kamar lain, klik tombol Tambah Kamar."}
             </p>
-            {preview && (
-              <p aria-live="polite" className={`mt-1 text-sm font-semibold ${preview.error ? "text-red-700" : "text-primary"}`}>
-                {preview.error ??
-                  `${preview.names.length} kamar: ${preview.names.slice(0, 8).join(", ")}${preview.names.length > 8 ? ", …" : ""}`}
-              </p>
+            {isBulk && (
+              <button
+                type="button"
+                onClick={() => setNames([...names, ""])}
+                className="mt-3 btn btn-secondary"
+              >
+                <Plus className="w-4 h-4" />
+                Tambah Kamar
+              </button>
             )}
           </div>
 
@@ -151,43 +184,52 @@ export function RoomForm({ action, submitLabel, room, sameTypeCount = 0 }: RoomF
             </label>
             <RupiahInput id="room-price" value={price} onChange={setPrice} required placeholder="1.500.000" />
             <input type="hidden" name="price" value={price} />
-            <p className="mt-1 text-xs text-gray-600">Tiga harga lain dihitung dari angka ini.</p>
+            <p className="mt-1 text-xs text-gray-600">Harga bulanan wajib diisi. Harga tahunan otomatis mengikuti harga bulanan.</p>
           </div>
 
-          {periods.map(({ key, period, label }) => {
-            const auto = custom[key] === undefined;
+          {periods.map(({ key, period, label, unit }) => {
+            const enabled = key === "price_daily" ? rentDailyEnabled : rentWeeklyEnabled;
             const computed = price ? String(periodPrice({ price: Number(price) }, period)) : "";
             return (
               <div key={key}>
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <label htmlFor={key} className="text-sm font-bold text-gray-700">
-                    {label}
+                    {label} {!enabled && <span className="text-xs font-normal text-gray-500">(nonaktif)</span>}
                   </label>
-                  {auto ? (
-                    <span className="rounded-md bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">otomatis</span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setCustom((c) => ({ ...c, [key]: undefined }))}
-                      className="text-xs font-semibold text-primary hover:underline"
-                    >
-                      Kembali otomatis
-                    </button>
-                  )}
+                  {!enabled && <span className="rounded-md bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-500">nonaktif</span>}
                 </div>
-                <RupiahInput
-                  id={key}
-                  value={custom[key] ?? computed}
-                  onChange={(value) => setCustom((c) => ({ ...c, [key]: value }))}
-                  onFocus={(e) => e.target.select()}
-                  onBlur={() => setCustom((c) => (c[key] === "" ? { ...c, [key]: undefined } : c))}
-                />
-                {/* Harga otomatis tidak disimpan, supaya tetap mengikuti harga bulanan. */}
-                <input type="hidden" name={key} value={custom[key] ?? ""} />
+                {enabled ? (
+                  <>
+                    <RupiahInput
+                      id={key}
+                      value={periodValues[key]}
+                      onChange={(value) => setPeriodValues((c) => ({ ...c, [key]: value }))}
+                      placeholder={computed || "0"}
+                    />
+                    <p className="mt-1 text-xs text-gray-600">
+                      Harga per 1 {unit}. Bisa diisi sesuai ketentuan kos{computed ? ` (saran: Rp ${Math.round(Number(computed)).toLocaleString("id-ID")})` : ""}.
+                    </p>
+                  </>
+                ) : (
+                  <p className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-500">
+                    Sewa {period} sedang nonaktif. Aktifkan di Pengaturan Kos.
+                  </p>
+                )}
+                {/* Saat nonaktif, simpan nilai lama apa adanya (tidak diubah). */}
+                <input type="hidden" name={key} value={enabled ? periodValues[key] : (digits(room?.[key]) ?? "")} />
                 {room?.[key] != null && <input type="hidden" name={`had_${key}`} value="1" />}
               </div>
             );
           })}
+
+          <div>
+            <label className="mb-2 block text-sm font-bold text-gray-700">Harga per Tahun</label>
+            <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
+              {price ? `Rp ${Math.round(periodPrice({ price: Number(price) }, "tahunan")).toLocaleString("id-ID")}` : "Otomatis dari harga bulanan"}
+            </div>
+            <p className="mt-1 text-xs text-gray-600">Otomatis mengikuti harga bulanan (× 12).</p>
+            {room?.price_yearly != null && <input type="hidden" name="had_price_yearly" value="1" />}
+          </div>
 
           <div>
             <label htmlFor="room-status" className="mb-2 block text-sm font-bold text-gray-700">
@@ -330,11 +372,13 @@ export function RoomForm({ action, submitLabel, room, sameTypeCount = 0 }: RoomF
         )}
 
         {/* Dekat tombol simpan supaya langsung terlihat. */}
-        {error && (
-          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700">
-            {error}
-          </div>
-        )}
+        <div ref={errorRef} aria-live="polite">
+          {error && (
+            <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700">
+              {error}
+            </div>
+          )}
+        </div>
 
         <div className="mt-6 flex justify-end border-t border-gray-100 pt-6">
           <button type="submit" disabled={loading} className="btn btn-primary">

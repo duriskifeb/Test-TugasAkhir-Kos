@@ -41,11 +41,18 @@ type TenantSettings = {
   location_source: string | null;
   location_updated_at: string | null;
   description: string | null;
+  rent_daily_enabled: boolean | null;
+  rent_weekly_enabled: boolean | null;
 };
 
 export function SettingsForm({ tenant }: { tenant: TenantSettings }) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const messageRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (message) messageRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [message]);
   const [address, setAddress] = useState(tenant.address || "");
 
   const [latitudeInput, setLatitudeInput] = useState(
@@ -61,6 +68,9 @@ export function SettingsForm({ tenant }: { tenant: TenantSettings }) {
   const [locationUpdatedAt, setLocationUpdatedAt] = useState<string | null>(
     tenant.location_updated_at ?? null,
   );
+
+  const [rentDailyEnabled, setRentDailyEnabled] = useState(tenant.rent_daily_enabled ?? true);
+  const [rentWeeklyEnabled, setRentWeeklyEnabled] = useState(tenant.rent_weekly_enabled ?? true);
 
   // Alamat yang diketik pemilik lebih utama daripada saran reverse geocode.
   const [addressTouched, setAddressTouched] = useState(false);
@@ -135,9 +145,11 @@ export function SettingsForm({ tenant }: { tenant: TenantSettings }) {
       <input type="hidden" name="location_accuracy" value={accuracy ?? ""} />
       <input type="hidden" name="location_source" value={locationSource ?? ""} />
       <input type="hidden" name="location_updated_at" value={locationUpdatedAt ?? ""} />
+      <input type="hidden" name="rent_daily_enabled" value={rentDailyEnabled ? "1" : "0"} />
+      <input type="hidden" name="rent_weekly_enabled" value={rentWeeklyEnabled ? "1" : "0"} />
 
       {message && (
-        <div className={`p-4 rounded-xl flex items-start gap-3 border ${message.type === "success" ? "bg-green-50 border-green-200 text-green-700" : "bg-red-50 border-red-200 text-red-700"}`}>
+        <div ref={messageRef} className={`p-4 rounded-xl flex items-start gap-3 border ${message.type === "success" ? "bg-green-50 border-green-200 text-green-700" : "bg-red-50 border-red-200 text-red-700"}`}>
           {message.type === "success" ? <CheckCircle2 className="w-5 h-5 mt-0.5 shrink-0" /> : <XCircle className="w-5 h-5 mt-0.5 shrink-0" />}
           <p className="text-sm font-medium">{message.text}</p>
         </div>
@@ -279,6 +291,48 @@ export function SettingsForm({ tenant }: { tenant: TenantSettings }) {
             Buka Google Maps, klik titik lokasi kos, lalu salin angka latitude dan longitude ke sini. Mengisi manual
             akan menggantikan hasil deteksi GPS.
           </p>
+        </div>
+
+        {/* Jenis Sewa */}
+        <div className="group md:col-span-2">
+          <label className="block text-sm font-bold text-gray-700 mb-2">Jenis Sewa yang Tersedia</label>
+          <p className="mb-3 text-xs text-gray-500">Pilih jenis sewa yang bisa dipesan penyewa. Bulanan selalu aktif. Tahunan otomatis mengikuti harga bulanan.</p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={rentDailyEnabled}
+                onChange={(e) => setRentDailyEnabled(e.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+              />
+              <span>
+                <span className="block text-sm font-semibold text-gray-800">Harian</span>
+                <span className="block text-xs text-gray-500">Penyewa bisa memesan per hari.</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={rentWeeklyEnabled}
+                onChange={(e) => setRentWeeklyEnabled(e.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+              />
+              <span>
+                <span className="block text-sm font-semibold text-gray-800">Mingguan</span>
+                <span className="block text-xs text-gray-500">Penyewa bisa memesan per minggu.</span>
+              </span>
+            </label>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
+              <span className="block text-sm font-semibold text-gray-800">Bulanan</span>
+              <span className="block text-xs text-gray-500">Selalu aktif (harga wajib diisi per kamar).</span>
+            </div>
+            <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
+              <span className="block text-sm font-semibold text-gray-800">Tahunan</span>
+              <span className="block text-xs text-gray-500">Otomatis mengikuti harga bulanan (× 12).</span>
+            </div>
+          </div>
         </div>
 
         {/* Deskripsi */}

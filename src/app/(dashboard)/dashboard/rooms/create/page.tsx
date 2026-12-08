@@ -2,8 +2,17 @@ import { createRoom } from "../actions";
 import { RoomForm } from "../RoomForm";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { createClient } from "@/lib/supabase/server";
+import { getCurrentTenantId } from "@/lib/current-tenant";
 
-export default function CreateRoomPage() {
+export default async function CreateRoomPage() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const tenantId = user ? await getCurrentTenantId(supabase, user) : null;
+  const { data: tenant } = tenantId
+    ? await supabase.from("tenants").select("rent_daily_enabled, rent_weekly_enabled").eq("id", tenantId).maybeSingle()
+    : { data: null };
+
   return (
     <div className="p-6 sm:p-8 max-w-3xl mx-auto space-y-6">
       <div className="flex items-center gap-4">
@@ -20,7 +29,12 @@ export default function CreateRoomPage() {
         </div>
       </div>
 
-      <RoomForm action={createRoom} submitLabel="Simpan Kamar Baru" />
+      <RoomForm
+        action={createRoom}
+        submitLabel="Simpan Kamar Baru"
+        rentDailyEnabled={tenant?.rent_daily_enabled ?? true}
+        rentWeeklyEnabled={tenant?.rent_weekly_enabled ?? true}
+      />
     </div>
   );
 }

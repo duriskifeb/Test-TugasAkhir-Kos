@@ -72,9 +72,31 @@ export async function startBooking(formData: FormData): Promise<Failure | { book
     return { error: "Email ini terdaftar sebagai pengelola atau admin. Gunakan email lain untuk menyewa." };
   }
 
+  const period = text("period");
+  if (period === "harian" || period === "mingguan") {
+    const { data: roomRow } = await supabase
+      .from("rooms")
+      .select("boarding_house_id")
+      .eq("id", text("room_id"))
+      .maybeSingle();
+    if (roomRow?.boarding_house_id) {
+      const { data: tenantRow } = await supabase
+        .from("tenants")
+        .select("rent_daily_enabled, rent_weekly_enabled")
+        .eq("id", roomRow.boarding_house_id)
+        .maybeSingle();
+      if (period === "harian" && tenantRow?.rent_daily_enabled === false) {
+        return { error: "Sewa harian tidak tersedia untuk kos ini." };
+      }
+      if (period === "mingguan" && tenantRow?.rent_weekly_enabled === false) {
+        return { error: "Sewa mingguan tidak tersedia untuk kos ini." };
+      }
+    }
+  }
+
   const { data: bookingId, error } = await supabase.rpc("create_booking", {
     p_room_id: text("room_id"),
-    p_period: text("period"),
+    p_period: period,
     p_count: Number(text("count")),
     p_check_in: text("start_date"),
     p_name: fullName,

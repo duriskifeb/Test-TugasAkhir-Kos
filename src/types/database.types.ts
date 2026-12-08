@@ -544,6 +544,8 @@ export type Database = {
           status: string | null
           revision_note: string | null
           revision_fields: string[]
+          rent_daily_enabled: boolean
+          rent_weekly_enabled: boolean
           subdomain: string | null
           theme: Json
         }
@@ -568,6 +570,8 @@ export type Database = {
           status?: string | null
           revision_note?: string | null
           revision_fields?: string[]
+          rent_daily_enabled?: boolean
+          rent_weekly_enabled?: boolean
           subdomain?: string | null
           theme?: Json
         }
@@ -592,6 +596,8 @@ export type Database = {
           status?: string | null
           revision_note?: string | null
           revision_fields?: string[]
+          rent_daily_enabled?: boolean
+          rent_weekly_enabled?: boolean
           subdomain?: string | null
           theme?: Json
         }

@@ -15,6 +15,8 @@ type Props = {
   room: Database["public"]["Tables"]["rooms"]["Row"];
   account: { name: string; phone: string; email: string } | null;
   pending: { href: string; paid: boolean } | null;
+  rentDailyEnabled: boolean;
+  rentWeeklyEnabled: boolean;
 };
 
 const labelClass = "mb-1.5 block text-sm font-medium text-gray-800";
@@ -25,17 +27,23 @@ const today = () => {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
 
-export function CheckoutForm({ subdomain, tenantName, room, account, pending }: Props) {
+export function CheckoutForm({ subdomain, tenantName, room, account, pending, rentDailyEnabled, rentWeeklyEnabled }: Props) {
   const router = useRouter();
+  const availablePeriods = rentPeriods.filter((option) => {
+    if (option.id === "harian") return rentDailyEnabled;
+    if (option.id === "mingguan") return rentWeeklyEnabled;
+    return true; // bulanan & tahunan selalu tersedia
+  });
   const [period, setPeriod] = useState<RentPeriod>("bulanan");
   const [count, setCount] = useState(1);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  const info = rentPeriod(period)!;
-  const price = periodPrice(room, period);
+  const selected = availablePeriods.some((option) => option.id === period) ? period : "bulanan";
+  const info = rentPeriod(selected)!;
+  const price = periodPrice(room, selected);
   const total = price * count;
-  const payNow = dueNow(period, price, count);
+  const payNow = dueNow(selected, price, count);
   const facilities = Array.isArray(room.facilities) ? (room.facilities as string[]) : [];
   const details: [string, string][] = [
     ["Tipe", room.room_type || "-"],
@@ -117,13 +125,13 @@ export function CheckoutForm({ subdomain, tenantName, room, account, pending }: 
                 <legend className="mb-3 text-lg font-semibold text-gray-900">Detail sewa</legend>
                 <p className={labelClass}>Jenis sewa</p>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {rentPeriods.map((option) => (
+                  {availablePeriods.map((option) => (
                     <label key={option.id} className={`${chipClass} flex-col`}>
                       <input
                         type="radio"
                         name="period"
                         value={option.id}
-                        checked={period === option.id}
+                        checked={selected === option.id}
                         onChange={() => {
                           setPeriod(option.id);
                           setCount((c) => Math.min(c, option.max));

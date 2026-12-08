@@ -31,6 +31,12 @@ export default async function EditRoomPage(props: { params: Promise<{ id: string
         .is("deleted_at", null)
     : { count: 0 };
 
+  const { data: tenant } = await supabase
+    .from("tenants")
+    .select("rent_daily_enabled, rent_weekly_enabled")
+    .eq("id", room.boarding_house_id)
+    .maybeSingle();
+
   return (
     <div className="p-6 sm:p-8 max-w-3xl mx-auto space-y-6">
       <div className="flex items-center gap-4">
@@ -50,7 +56,14 @@ export default async function EditRoomPage(props: { params: Promise<{ id: string
         </div>
       </div>
 
-      <RoomForm action={updateRoom} submitLabel="Simpan Perubahan" room={room} sameTypeCount={sameTypeCount ?? 0} />
+      <RoomForm
+        action={updateRoom}
+        submitLabel="Simpan Perubahan"
+        room={room}
+        sameTypeCount={sameTypeCount ?? 0}
+        rentDailyEnabled={tenant?.rent_daily_enabled ?? true}
+        rentWeeklyEnabled={tenant?.rent_weekly_enabled ?? true}
+      />
     </div>
   );
 }

@@ -19,11 +19,17 @@ export default async function CheckoutPage(props: {
   const { room: roomId } = await props.searchParams;
   const supabase = await createClient();
 
-  const { data: tenant } = await supabase.from("tenants").select("id, name, status").eq("subdomain", subdomain).maybeSingle();
-  if (!tenant || tenant.status !== "VERIFIED") notFound();
+  const { data: tenantWithPeriods, error: tenantErr } = await supabase
+    .from("tenants")
+    .select("id, name, status, rent_daily_enabled, rent_weekly_enabled")
+    .eq("subdomain", subdomain)
+    .maybeSingle();
+  // Fallback bila migrasi kolom periode sewa belum dijalankan.
+  const tenantSafe = tenantWithPeriods ?? (!tenantErr ? null : (await supabase.from("tenants").select("id, name, status").eq("subdomain", subdomain).maybeSingle()).data);
+  if (!tenantSafe || tenantSafe.status !== "VERIFIED") notFound();
   // Sebelum migrasi 20261212000000 fungsinya belum ada, jadi tidak ada kos yang ditutup.
   const { data: closed } = await supabase.rpc("closed_kos");
-  if (closed?.includes(tenant.id)) return <ClosedKos name={tenant.name} />;
+  if (closed?.includes(tenantSafe.id)) return <ClosedKos name={tenantSafe.name} />;
 
   const back = (
     <Link href={`/kos/${subdomain}#kamar`} className="btn btn-primary btn-lg w-full">
@@ -33,9 +39,9 @@ export default async function CheckoutPage(props: {
 
   const [{ data: room }, { data: held }, { data: auth }] = await Promise.all([
     roomId
-      ? supabase.from("rooms").select("*").eq("id", roomId).eq("boarding_house_id", tenant.id).is("deleted_at", null).maybeSingle()
+      ? supabase.from("rooms").select("*").eq("id", roomId).eq("boarding_house_id", tenantSafe.id).is("deleted_at", null).maybeSingle()
       : Promise.resolve({ data: null }),
-    supabase.rpc("held_rooms", { p_tenant_id: tenant.id }),
+    supabase.rpc("held_rooms", { p_tenant_id: tenantSafe.id }),
     supabase.auth.getUser(),
   ]);
 
@@ -58,12 +64,12 @@ export default async function CheckoutPage(props: {
     }
     // Pemilik kos hanya menyewa di kosnya sendiri (dijaga juga oleh database, migrasi 20261211000000).
     const { data: owned } = await supabase.from("tenants").select("id").eq("owner_id", user.id);
-    if (owned?.length && !owned.some((kos) => kos.id === tenant.id)) {
+    if (owned?.length && !owned.some((kos) => kos.id === tenantSafe.id)) {
       return (
         <Notice title="Akun ini tidak bisa menyewa di sini">
           <p>
             Anda sedang masuk sebagai pemilik kos lain. Akun pemilik hanya bisa booking di kos miliknya sendiri. Untuk menyewa di{" "}
-            {tenant.name}, keluar dulu lalu pesan dengan email lain.
+            {tenantSafe.name}, keluar dulu lalu pesan dengan email lain.
           </p>
           {back}
         </Notice>
@@ -91,7 +97,7 @@ export default async function CheckoutPage(props: {
   if (!room) {
     return (
       <Notice title="Pilih kamar terlebih dahulu">
-        <p>Kamar yang dipilih tidak ditemukan. Kembali ke halaman {tenant.name} untuk memilih kamar.</p>
+        <p>Kamar yang dipilih tidak ditemukan. Kembali ke halaman {tenantSafe.name} untuk memilih kamar.</p>
         {back}
       </Notice>
     );
@@ -114,11 +120,11 @@ export default async function CheckoutPage(props: {
   }
 
   // Penyewa harus bisa menghubungi pengelola. Galat berarti migrasinya belum dijalankan, jadi tidak diblokir.
-  const { data: hasContact, error: contactError } = await supabase.rpc("kos_has_contact", { p_tenant_id: tenant.id });
+  const { data: hasContact, error: contactError } = await supabase.rpc("kos_has_contact", { p_tenant_id: tenantSafe.id });
   if (!contactError && !hasContact) {
     return (
       <Notice title="Kos ini belum bisa menerima booking">
-        <p>{tenant.name} belum mengisi nomor WhatsApp untuk konfirmasi pembayaran. Coba lagi nanti.</p>
+        <p>{tenantSafe.name} belum mengisi nomor WhatsApp untuk konfirmasi pembayaran. Coba lagi nanti.</p>
         {back}
       </Notice>
     );
@@ -127,10 +133,12 @@ export default async function CheckoutPage(props: {
   return (
     <CheckoutForm
       subdomain={subdomain}
-      tenantName={tenant.name}
+      tenantName={tenantSafe.name}
       room={room}
       account={account}
       pending={pending}
+      rentDailyEnabled={(tenantWithPeriods as { rent_daily_enabled?: boolean | null } | null)?.rent_daily_enabled ?? true}
+      rentWeeklyEnabled={(tenantWithPeriods as { rent_weekly_enabled?: boolean | null } | null)?.rent_weekly_enabled ?? true}
     />
   );
 }

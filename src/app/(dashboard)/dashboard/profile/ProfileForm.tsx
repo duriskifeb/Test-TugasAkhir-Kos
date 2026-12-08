@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -10,6 +10,11 @@ export function ProfileForm({ name, phone, phoneHint }: { name: string; phone: s
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const messageRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (error || saved) messageRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [error, saved]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -66,8 +71,10 @@ export function ProfileForm({ name, phone, phoneHint }: { name: string; phone: s
         <p id="profile-phone-hint" className="mt-1.5 text-xs text-gray-600">{phoneHint}</p>
       </div>
 
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {saved && <p role="status" className="text-sm font-semibold text-primary">Perubahan tersimpan.</p>}
+      <div ref={messageRef} aria-live="polite">
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {saved && <p role="status" className="text-sm font-semibold text-primary">Perubahan tersimpan.</p>}
+      </div>
 
       <button type="submit" disabled={loading} className="btn btn-primary">
         {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}
