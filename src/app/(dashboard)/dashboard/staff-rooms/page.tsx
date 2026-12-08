@@ -3,8 +3,7 @@
 import { useEffect, useState } from "react";
 import { Check, X, BedDouble, Edit2, Loader2 } from "lucide-react";
 import type { Database } from "@/types/database.types";
-import { createClient } from "@/lib/supabase/client";
-import { updateStaffRoomStatus } from "./actions";
+import { getStaffRooms, updateStaffRoomStatus } from "./actions";
 
 type RoomStatus = Database["public"]["Enums"]["room_status"];
 
@@ -35,18 +34,18 @@ export default function StaffRoomsPage() {
     async function fetchRooms() {
       try {
         setLoading(true);
-        const supabase = createClient();
-        // Dalam implementasi nyata, staf hanya bisa melihat kamar di kos tempat dia ditugaskan
-        const { data, error } = await supabase.from("rooms").select(`
-          id, name, price, status,
-          tenants (name)
-        `).is("deleted_at", null).order("created_at", { ascending: false });
-
-        if (error) {
-          console.error("Gagal menarik data kamar:", error);
+        // Hanya kamar tenant penugasan aktif/kos aktif (server-side, tenant-scoped).
+        const result = await getStaffRooms();
+        if (result.error) {
+          console.error("Gagal menarik data kamar:", result.error);
+          setRooms([]);
           return;
         }
-        setRooms((data ?? []) as StaffRoom[]);
+        const normalized = (result.data ?? []).map((r: any) => ({
+          ...r,
+          tenants: Array.isArray(r.tenants) ? r.tenants[0] ?? null : r.tenants ?? null,
+        }));
+        setRooms(normalized as StaffRoom[]);
       } catch (err) {
         console.error("Gagal menarik data kamar:", err);
       } finally {

@@ -36,10 +36,21 @@ export async function createMaintenanceReport(formData: FormData) {
   const tenantId = await getActiveTenantId();
   if (!tenantId) return { error: "Tidak terautentikasi" };
 
-  const roomId = formData.get("roomId") as string;
+  const roomId = (formData.get("roomId") as string) || "";
   const description = formData.get("description") as string;
   const priority = formData.get("priority") as string;
   const title = formData.get("title") as string || "Laporan Baru";
+
+  if (roomId) {
+    const { data: room } = await supabase
+      .from("rooms")
+      .select("id")
+      .eq("id", roomId)
+      .eq("boarding_house_id", tenantId)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (!room) return { error: "Kamar tidak ditemukan atau tidak berada di kos ini." };
+  }
 
   const { error } = await supabase.from("maintenance_requests").insert({
     tenant_id: tenantId,
@@ -59,15 +70,21 @@ export async function createMaintenanceReport(formData: FormData) {
 // Update status laporan (open → in_progress → resolved)
 export async function updateMaintenanceStatus(formData: FormData) {
   const supabase = await createClient();
+  const tenantId = await getActiveTenantId();
+  if (!tenantId) return { error: "Tidak terautentikasi" };
+
   const id = formData.get("id") as string;
   const status = formData.get("status") as string;
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("maintenance_requests")
     .update({ status })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("tenant_id", tenantId)
+    .select("id");
 
   if (error) return { error: error.message };
+  if (!data || data.length === 0) return { error: "Laporan tidak ditemukan atau Anda tidak memiliki akses." };
 
   revalidatePath("/dashboard/maintenance");
   return { success: true };
