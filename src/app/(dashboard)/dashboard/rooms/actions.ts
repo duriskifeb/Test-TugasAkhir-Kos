@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentTenantId } from "@/lib/current-tenant";
+import { canAccessTenant } from "@/lib/tenant-access";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Json } from "@/types/database.types";
@@ -127,15 +128,35 @@ export async function deleteRoom(formData: FormData) {
 
   if (!id) throw new Error("ID kamar tidak valid.");
 
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Unauthorized");
+
+  const { data: room } = await supabase
+    .from("rooms")
+    .select("id, boarding_house_id")
+    .eq("id", id)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (!room || !(await canAccessTenant(supabase, user, room.boarding_house_id))) {
+    throw new Error("Kamar tidak ditemukan atau Anda tidak memiliki akses.");
+  }
+
   // Soft delete: baris kamar tetap ada agar riwayat booking, penghuni, dan tagihan tidak hilang.
-  const { error } = await supabase
+  // Terikat ke tenant hasil pemeriksaan, bukan hanya id dari form.
+  const { data, error } = await supabase
     .from("rooms")
     .update({ deleted_at: new Date().toISOString() })
-    .eq("id", id);
-  
+    .eq("id", id)
+    .eq("boarding_house_id", room.boarding_house_id)
+    .is("deleted_at", null)
+    .select("id");
+
   if (error) {
     console.error("Gagal menghapus kamar:", error);
     throw new Error("Terjadi kesalahan saat menghapus kamar.");
+  }
+  if (!data || data.length === 0) {
+    throw new Error("Kamar tidak ditemukan atau Anda tidak memiliki akses.");
   }
 
   revalidatePath("/dashboard/rooms");
@@ -155,8 +176,13 @@ export async function updateRoom(formData: FormData) {
   if (!user) return { error: "Unauthorized" };
 
   // Data lama: untuk memeriksa nama baru, dan supaya "terapkan ke kamar setipe" mengenai kelompok yang sama.
-  const { data: before } = await supabase.from("rooms").select("name, room_type, boarding_house_id").eq("id", id).maybeSingle();
-  if (before && name.toLowerCase() !== before.name.toLowerCase()) {
+  const { data: before } = await supabase.from("rooms").select("name, room_type, boarding_house_id").eq("id", id).is("deleted_at", null).maybeSingle();
+  if (!before) return { error: "Kamar tidak ditemukan atau Anda tidak memiliki akses." };
+  if (!(await canAccessTenant(supabase, user, before.boarding_house_id))) {
+    return { error: "Kamar tidak ditemukan atau Anda tidak memiliki akses." };
+  }
+
+  if (name.toLowerCase() !== before.name.toLowerCase()) {
     if (name.includes(",")) return { error: "Satu kamar satu nama, tanpa koma." };
     const { data: others } = await supabase.from("rooms").select("name").eq("boarding_house_id", before.boarding_house_id).neq("id", id).is("deleted_at", null);
     if (others?.some((room) => room.name.toLowerCase() === name.toLowerCase())) return { error: `Kamar ${name} sudah ada.` };
@@ -164,6 +190,7 @@ export async function updateRoom(formData: FormData) {
 
   // Mengubah nama atau harga kamar tidak mengubah booking, penghuni, dan tagihan yang sudah dibuat:
   // nilai lama tersimpan sebagai snapshot di tabel transaksi masing-masing.
+  // Terikat ke tenant hasil pemeriksaan, bukan hanya id dari form.
   const { data, error } = await supabase
     .from("rooms")
     .update({
@@ -179,6 +206,7 @@ export async function updateRoom(formData: FormData) {
       size_width: sizeWidth,
     })
     .eq("id", id)
+    .eq("boarding_house_id", before.boarding_house_id)
     .is("deleted_at", null)
     .select("id");
 

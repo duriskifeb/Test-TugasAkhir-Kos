@@ -23,6 +23,15 @@ export async function addTenant(formData: FormData) {
 
   if (!tenantId) throw new Error("Kos belum terdaftar.");
 
+  const { data: room } = await supabase
+    .from("rooms")
+    .select("id")
+    .eq("id", roomId)
+    .eq("boarding_house_id", tenantId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (!room) throw new Error("Kamar tidak ditemukan atau tidak berada di kos ini.");
+
   const { error } = await supabase.from("renters").insert({
     tenant_id: tenantId,
     room_id: roomId,
@@ -37,8 +46,8 @@ export async function addTenant(formData: FormData) {
     throw new Error("Terjadi kesalahan saat menambah penghuni.");
   }
 
-  // Update room status to occupied
-  await supabase.from("rooms").update({ status: "occupied" }).eq("id", roomId);
+  // Update room status to occupied (terikat ke tenant aktif)
+  await supabase.from("rooms").update({ status: "occupied" }).eq("id", roomId).eq("boarding_house_id", tenantId);
 
   revalidatePath("/dashboard/tenants");
   revalidatePath("/dashboard/rooms");
@@ -52,14 +61,37 @@ export async function removeTenant(formData: FormData) {
 
   if (!id) throw new Error("ID tidak valid.");
 
-  const { error } = await supabase.from("renters").update({ status: "moved_out" }).eq("id", id);
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Unauthorized");
+
+  const tenantId = await getCurrentTenantId(supabase, user);
+  if (!tenantId) throw new Error("Kos belum terdaftar.");
+
+  const { data: renter } = await supabase
+    .from("renters")
+    .select("id, tenant_id, room_id")
+    .eq("id", id)
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  if (!renter) throw new Error("Penghuni tidak ditemukan atau Anda tidak memiliki akses.");
+
+  const { data, error } = await supabase
+    .from("renters")
+    .update({ status: "moved_out" })
+    .eq("id", id)
+    .eq("tenant_id", tenantId)
+    .select("id");
   
   if (error) {
     throw new Error("Gagal memproses.");
   }
+  if (!data || data.length === 0) {
+    throw new Error("Penghuni tidak ditemukan atau Anda tidak memiliki akses.");
+  }
 
-  if (roomId) {
-    await supabase.from("rooms").update({ status: "available" }).eq("id", roomId);
+  const actualRoomId = roomId || renter.room_id;
+  if (actualRoomId) {
+    await supabase.from("rooms").update({ status: "available" }).eq("id", actualRoomId).eq("boarding_house_id", tenantId);
   }
 
   revalidatePath("/dashboard/tenants");

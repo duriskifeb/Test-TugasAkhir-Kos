@@ -64,6 +64,20 @@ export async function updateBookingStatus(formData: FormData) {
   if (!id || !status) return { error: "Invalid data" };
 
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Unauthorized" };
+
+  const tenantId = await getCurrentTenantId(supabase, user);
+  if (!tenantId) return { error: "Tenant not found" };
+
+  // Pastikan booking milik tenant yang sedang diakses.
+  const { data: booking } = await supabase
+    .from("bookings")
+    .select("id")
+    .eq("id", id)
+    .eq("boarding_house_id", tenantId)
+    .maybeSingle();
+  if (!booking) return { error: "Booking tidak ditemukan atau Anda tidak memiliki akses." };
 
   if (status === "approved") {
     // Satu transaksi database: status booking, penghuni baru, status kamar, dan tagihan pertama.
@@ -71,8 +85,14 @@ export async function updateBookingStatus(formData: FormData) {
     const { error } = await supabase.rpc("approve_booking", { p_booking_id: id });
     if (error) return { error: error.message };
   } else {
-    const { error } = await supabase.from("bookings").update({ status }).eq("id", id);
+    const { data, error } = await supabase
+      .from("bookings")
+      .update({ status })
+      .eq("id", id)
+      .eq("boarding_house_id", tenantId)
+      .select("id");
     if (error) return { error: error.message };
+    if (!data || data.length === 0) return { error: "Booking tidak ditemukan atau Anda tidak memiliki akses." };
   }
 
   revalidatePath("/dashboard/bookings");

@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { canAccessTenant } from "@/lib/tenant-access";
 import { updateRoom } from "../../actions";
 import { RoomForm } from "../../RoomForm";
 
@@ -20,6 +21,8 @@ export default async function EditRoomPage(props: { params: Promise<{ id: string
     .maybeSingle();
 
   if (!room) notFound();
+  // Jangan bocorkan keberadaan kamar tenant lain: 404 bila user tidak berhak.
+  if (!(await canAccessTenant(supabase, user, room.boarding_house_id))) notFound();
 
   const { count: sameTypeCount } = room.room_type
     ? await supabase

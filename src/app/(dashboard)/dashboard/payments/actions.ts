@@ -45,10 +45,24 @@ export async function getPaymentsData() {
 // Membuat tagihan baru
 export async function createPayment(formData: FormData) {
   const supabase = await createClient();
-  const tenantId = formData.get("tenantId") as string;
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Unauthorized" };
+
+  // Jangan percaya tenantId dari form; pakai tenant aktif yang berhak diakses user.
+  const tenantId = await getCurrentTenantId(supabase, user);
+  if (!tenantId) return { error: "Tenant not found" };
+
   const renterId = formData.get("renterId") as string;
   const amount = formData.get("amount") as string;
   const dueDate = formData.get("dueDate") as string;
+
+  const { data: renter } = await supabase
+    .from("renters")
+    .select("id")
+    .eq("id", renterId)
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  if (!renter) return { error: "Penghuni tidak ditemukan atau tidak berada di kos ini." };
 
   const { error } = await supabase.from("payments").insert({
     tenant_id: tenantId,
@@ -67,16 +81,23 @@ export async function createPayment(formData: FormData) {
 // Verifikasi Pembayaran (Ubah status jadi Lunas)
 export async function verifyPayment(id: string) {
   const supabase = await createClient();
-  
-  const { error } = await supabase
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Unauthorized" };
+  const tenantId = await getCurrentTenantId(supabase, user);
+  if (!tenantId) return { error: "Tenant not found" };
+
+  const { data, error } = await supabase
     .from("payments")
     .update({ 
       status: "paid", 
       paid_at: new Date().toISOString() 
     })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("tenant_id", tenantId)
+    .select("id");
 
   if (error) return { error: error.message };
+  if (!data || data.length === 0) return { error: "Tagihan tidak ditemukan atau Anda tidak memiliki akses." };
 
   revalidatePath("/dashboard/payments");
   return { success: true };
@@ -85,14 +106,21 @@ export async function verifyPayment(id: string) {
 // Bukti tidak sesuai: dilepas dari tagihan dan penyewa diminta mengunggah ulang.
 export async function rejectProof(id: string) {
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Unauthorized" };
+  const tenantId = await getCurrentTenantId(supabase, user);
+  if (!tenantId) return { error: "Tenant not found" };
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("payments")
     .update({ proof_path: null, proof_submitted_at: null, proof_rejected_at: new Date().toISOString() })
     .eq("id", id)
-    .eq("status", "unpaid");
+    .eq("tenant_id", tenantId)
+    .eq("status", "unpaid")
+    .select("id");
 
   if (error) return { error: error.message };
+  if (!data || data.length === 0) return { error: "Tagihan tidak ditemukan atau Anda tidak memiliki akses." };
 
   revalidatePath("/dashboard/payments");
   return { success: true };
