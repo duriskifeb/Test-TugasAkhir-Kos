@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { getAssignedStaffTenantId } from "@/lib/staff";
 import { SettingsForm } from "./SettingsForm";
 
 export default async function SettingsPage() {
@@ -10,16 +12,46 @@ export default async function SettingsPage() {
     redirect("/login");
   }
 
-  // Ambil data tenant milik user
-  const { data: tenant } = await supabase
-    .from("tenants")
-    .select("*")
-    .eq("owner_id", user.id)
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
     .single();
 
+  // Sama dengan layout/dasbor: pemilik dengan undangan aktif tetap diperlakukan
+  // sebagai pemilik bila ia memang punya kos sendiri.
+  const staffTenantId = await getAssignedStaffTenantId(supabase, user, profile?.role);
+  const role = profile?.role === "staff" || staffTenantId ? "staff" : profile?.role || "owner";
+
+  let tenant = null;
+
+  if (role === "staff") {
+    if (staffTenantId) {
+      const { data: staffTenant } = await supabase
+        .from("tenants")
+        .select("*")
+        .eq("id", staffTenantId)
+        .maybeSingle();
+      tenant = staffTenant;
+    }
+  } else {
+    // Owner bisa punya lebih dari satu kos: pakai kos aktif dari cookie header,
+    // lalu fallback ke kos pertama (created_at paling awal) agar deterministik.
+    const { data: tenants } = await supabase
+      .from("tenants")
+      .select("*")
+      .eq("owner_id", user.id)
+      .order("created_at", { ascending: true });
+
+    if (tenants && tenants.length > 0) {
+      const cookieStore = await cookies();
+      const savedTenantId = cookieStore.get("active_tenant_id")?.value;
+      tenant = (savedTenantId ? tenants.find((t) => t.id === savedTenantId) : null) ?? tenants[0];
+    }
+  }
+
   if (!tenant) {
-    // Jika belum punya tenant, mungkin redirect ke onboarding, 
-    // tapi karena Topbar menutupi ini, kita amankan saja.
+    // Redirect hanya bila owner benar-benar tidak punya tenant.
     redirect("/dashboard");
   }
 
